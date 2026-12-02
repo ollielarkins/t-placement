@@ -1,0 +1,14 @@
+{
+  "name": "t-placement",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:db": "bash scripts/test-db.sh"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "pg": "^8.23.1"
+  }
+}
