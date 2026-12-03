@@ -14,7 +14,12 @@ export function newEmail(label: string): string {
 // An account that already exists and is confirmed, with a password. For tests that are
 // not about signing up.
 export async function createAccount(label: string, fullName = "Sam Tester") {
-  const email = newEmail(label);
+  return createAccountAt(newEmail(label), fullName);
+}
+
+// The same, at an address the test chooses (a student at their college's address, or
+// someone an invitation was sent to).
+export async function createAccountAt(email: string, fullName = "Sam Tester") {
   const { data, error } = await adminClient().auth.admin.createUser({
     email,
     password: PASSWORD,
@@ -24,6 +29,8 @@ export async function createAccount(label: string, fullName = "Sam Tester") {
   if (error || !data.user) throw new Error(`Could not create ${email}: ${error?.message}`);
   return { id: data.user.id, email, password: PASSWORD, fullName };
 }
+
+export type Account = Awaited<ReturnType<typeof createAccountAt>>;
 
 // An account that has already set up an employer organisation (not yet verified).
 export async function createEmployer(label: string, organisationName = "Test Engineering Ltd") {
@@ -39,6 +46,8 @@ export async function createEmployer(label: string, organisationName = "Test Eng
   if (error) throw new Error(`Could not create the organisation: ${error.message}`);
   return { ...account, organisationId: data as string, organisationName };
 }
+
+export type Employer = Awaited<ReturnType<typeof createEmployer>>;
 
 export async function signIn(page: Page, email: string, password: string = PASSWORD) {
   await page.goto("/sign-in");
