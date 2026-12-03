@@ -12,6 +12,8 @@ const UNNAMED: Record<string, string> = {
   tplacement: "T-Placement",
 };
 
+const UNKNOWN = "Someone on this thread";
+
 function isOutsideSide(side: string): side is keyof typeof THREAD_SIDES {
   return Object.hasOwn(THREAD_SIDES, side);
 }
@@ -24,7 +26,9 @@ function isOutsideSide(side: string): side is keyof typeof THREAD_SIDES {
 export function authorName(participant: Participant | undefined, isReader: boolean): string {
   const name = participant?.full_name?.trim();
   if (isReader) return name ? `${name} (you)` : "You";
-  if (!participant) return "Someone on this thread";
-  if (!name) return UNNAMED[participant.side] ?? "Someone on this thread";
+  if (!participant) return UNKNOWN;
+  // hasOwn, so that a side the database might one day invent cannot pick up something
+  // that every object has, such as "toString".
+  if (!name) return Object.hasOwn(UNNAMED, participant.side) ? (UNNAMED[participant.side] ?? UNKNOWN) : UNKNOWN;
   return isOutsideSide(participant.side) ? `${name}, ${THREAD_SIDES[participant.side]}` : name;
 }
