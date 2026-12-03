@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Badge, Table, Td } from "@/components/ui/display";
 import { documentState, documentStatusText, londonDate, type DocumentSummary } from "@/lib/documents/checklist";
 import { formatDate } from "@/lib/format";
-import { DOCUMENT_STATUS } from "@/lib/labels";
+import { DOCUMENT_KINDS, DOCUMENT_STATUS } from "@/lib/labels";
 
 // Showing uploaded documents: on the employer's checks pages and on T-Placement's own.
 
@@ -28,24 +28,36 @@ type DocumentTableProps = {
   documents: DocumentSummary[];
   // Today's date in the UK, as the database writes dates.
   today: string;
+  // Says what kind of document each one is, for a list with more than one kind in it.
+  showKind?: boolean;
   // Insurance runs out; a risk assessment does not.
   showExpiry?: boolean;
   // Something to do with each document, for example a link to delete it or to check it.
   action?: (document: DocumentSummary) => ReactNode;
 };
 
-export function DocumentTable({ caption, documents, today, showExpiry = false, action }: DocumentTableProps) {
-  const head = ["File", "Uploaded", ...(showExpiry ? ["Runs out"] : []), "Status", ...(action ? ["Action"] : [])];
+export function DocumentTable({ caption, documents, today, showKind = false, showExpiry = false, action }: DocumentTableProps) {
+  const head = [
+    ...(showKind ? ["Document"] : []),
+    "File",
+    "Uploaded",
+    ...(showExpiry ? ["Runs out"] : []),
+    "Status",
+    ...(action ? ["Action"] : []),
+  ];
   return (
     <Table caption={caption} head={head}>
       {documents.map((document) => (
         <tr key={document.id}>
+          {showKind ? <Td>{DOCUMENT_KINDS[document.kind]}</Td> : null}
           <Td>
             <span className="block break-all">{document.file_name}</span>
             <DownloadLink document={document} />
           </Td>
           <Td>{formatDate(londonDate(document.created_at))}</Td>
-          {showExpiry ? <Td>{document.expires_on ? formatDate(document.expires_on) : "Not given"}</Td> : null}
+          {showExpiry ? (
+            <Td>{document.expires_on ? formatDate(document.expires_on) : document.kind === "insurance" ? "Not given" : null}</Td>
+          ) : null}
           <Td>
             <DocumentStatus document={document} today={today} />
           </Td>

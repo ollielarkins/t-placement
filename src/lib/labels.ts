@@ -49,6 +49,14 @@ export const VERIFICATION_STATUS_BADGE: Labels<Enums["verification_status"]> = {
   suspended: { label: "Suspended", tone: "error" },
 };
 
+// The same statuses as short names, for the tabs on T-Placement's queue of employers.
+export const VERIFICATION_QUEUE_TABS: Record<Enums["verification_status"], string> = {
+  pending: "Waiting",
+  verified: "Verified",
+  rejected: "Not verified",
+  suspended: "Suspended",
+};
+
 // The steps an employer goes through before we verify it (src/lib/documents/checklist.ts),
 // in the words the employer sees.
 export const CHECK_STEP_STATUS: Labels<"done" | "waiting" | "todo" | "recommended"> = {
@@ -58,12 +66,14 @@ export const CHECK_STEP_STATUS: Labels<"done" | "waiting" | "todo" | "recommende
   recommended: { label: "Recommended", tone: "neutral" },
 };
 
-// The same steps in the words T-Placement's own staff see.
-export const ADMIN_CHECK_STEP_STATUS: Labels<"done" | "waiting" | "todo" | "recommended"> = {
-  done: { label: "Checked", tone: "success" },
-  waiting: { label: "To check", tone: "warning" },
-  todo: { label: "Not provided", tone: "neutral" },
-  recommended: { label: "Not given", tone: "neutral" },
+// What an employer has given us so far, in the words T-Placement's own staff see
+// (src/lib/admin/provided.ts).
+export const PROVIDED_STATUS: Labels<"given" | "checked" | "to_check" | "expired" | "missing"> = {
+  given: { label: "Given", tone: "success" },
+  checked: { label: "Checked", tone: "success" },
+  to_check: { label: "To check", tone: "warning" },
+  expired: { label: "Expired", tone: "error" },
+  missing: { label: "Not given", tone: "neutral" },
 };
 
 // One uploaded document. Pages add the date: "Checked on 3 December 2026".
@@ -77,6 +87,15 @@ export const REPORT_STATUS: Labels<Enums["report_status"]> = {
   open: { label: "Open", tone: "warning" },
   investigating: { label: "Being looked into", tone: "info" },
   closed: { label: "Closed", tone: "neutral" },
+};
+
+// The kinds of account, for saying who someone is on T-Placement's own pages.
+export const USER_ROLES: Record<Enums["user_role"], string> = {
+  student: "Student",
+  employer: "Employer",
+  college: "College staff",
+  dfe: "Department for Education",
+  admin: "T-Placement",
 };
 
 export const MEMBERSHIP_ROLES: Record<Enums["membership_role"], string> = {

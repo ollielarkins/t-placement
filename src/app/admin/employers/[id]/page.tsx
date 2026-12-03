@@ -1,15 +1,178 @@
 import type { Metadata } from "next";
-import { EmptyState, PageHeader } from "@/components/ui/display";
+import { notFound } from "next/navigation";
+import { FlashNotice } from "@/components/flash";
+import { DocumentTable } from "@/components/trust/documents";
+import { Card, CardTitle, Details, PageHeader, StatusBadge, Table, Td, TextLink } from "@/components/ui/display";
+import { checkDocumentHref, queueHref } from "@/lib/admin/links";
+import { ADMIN_NOTICES } from "@/lib/admin/notices";
+import { stillNeeded, whatIsProvided } from "@/lib/admin/provided";
+import { getEmployer, listMembers } from "@/lib/admin/queries";
+import { detailsToCheck } from "@/lib/admin/verify";
 import { requireAdmin } from "@/lib/auth/session";
+import { londonDate } from "@/lib/documents/checklist";
+import { isUuid } from "@/lib/documents/files";
+import { listDocuments } from "@/lib/documents/queries";
+import { formatDate, REGIONS, SIZE_BAND_LABELS, todayInLondon } from "@/lib/format";
+import { MEMBERSHIP_ROLES, PROVIDED_STATUS, VERIFICATION_STATUS_BADGE } from "@/lib/labels";
+import { Decision } from "./decision";
 
-export const metadata: Metadata = { title: "Employer" };
+export const metadata: Metadata = { title: "Check an employer" };
 
-export default async function AdminEmployerPage() {
-  await requireAdmin();
+// Everything an admin needs to decide whether an employer can be verified: who it says it
+// is, who its people are, and the documents it has given us. Nothing here is kept between
+// visits: every load reads the employer as it is at that moment, because the employer can
+// change its details until it is verified.
+export default async function AdminEmployerPage({ params, searchParams }: PageProps<"/admin/employers/[id]">) {
+  const [, { id }, { notice }] = await Promise.all([requireAdmin(), params, searchParams]);
+  if (!isUuid(id)) notFound();
+  const organisation = await getEmployer(id);
+  if (!organisation) notFound();
+  const [documents, members] = await Promise.all([listDocuments(organisation.id), listMembers(organisation.id)]);
+
+  const today = todayInLondon();
+  const employer = organisation.employer;
+  const provided = whatIsProvided(employer, documents, today);
+  const sizeBand = employer?.size_band as keyof typeof SIZE_BAND_LABELS | null | undefined;
+  const address = [organisation.address_line1, organisation.address_line2, organisation.town, organisation.postcode]
+    .filter(Boolean)
+    .join(", ");
+
   return (
     <>
-      <PageHeader title="Employer" />
-      <EmptyState title="This page is being built" />
+      <FlashNotice notice={notice} messages={ADMIN_NOTICES} />
+      <PageHeader
+        title={organisation.name}
+        lead={`Signed up on ${formatDate(londonDate(organisation.created_at))}`}
+        back={{ href: queueHref(organisation.status), label: "employer checks" }}
+      />
+
+      <div className="space-y-6">
+        <Card>
+          <CardTitle>Where it stands</CardTitle>
+          <p className="mt-3">
+            <StatusBadge status={organisation.status} labels={VERIFICATION_STATUS_BADGE} />
+          </p>
+          <div className="mt-3 space-y-2 text-sm">
+            {organisation.status === "verified" && organisation.verified_at ? (
+              <p>Verified on {formatDate(londonDate(organisation.verified_at))}.</p>
+            ) : null}
+            {organisation.status_note ? (
+              <p>
+                <span className="font-semibold text-navy">
+                  {organisation.status === "pending"
+                    ? "It was rejected before and has asked to be checked again. The reason given last time:"
+                    : "Reason given to the employer:"}
+                </span>{" "}
+                {organisation.status_note}
+              </p>
+            ) : null}
+          </div>
+          <div className="mt-4">
+            <Details
+              rows={[
+                ["Safeguarding lead", <StatusBadge key="lead" status={provided.safeguardingLead} labels={PROVIDED_STATUS} />],
+                ["Insurance", <StatusBadge key="insurance" status={provided.insurance} labels={PROVIDED_STATUS} />],
+                ["Risk assessment", <StatusBadge key="risk" status={provided.riskAssessment} labels={PROVIDED_STATUS} />],
+                [
+                  "Companies House or charity number",
+                  <StatusBadge key="number" status={provided.registration} labels={PROVIDED_STATUS} />,
+                ],
+              ]}
+            />
+          </div>
+        </Card>
+
+        <Card>
+          <CardTitle>Organisation details</CardTitle>
+          <p className="mt-2 text-sm text-muted">Check the name and the numbers by hand before you verify.</p>
+          <div className="mt-2">
+            <Details
+              rows={[
+                ["Name", organisation.name],
+                ["Companies House number", employer?.companies_house_number],
+                ["Registered charity number", employer?.charity_number],
+                ["Address", address],
+                ["Region", organisation.region ? REGIONS[organisation.region] : null],
+                ["Website", organisation.website],
+                ["What it does", employer?.sector],
+                ["Size", sizeBand ? SIZE_BAND_LABELS[sizeBand] : null],
+              ]}
+            />
+          </div>
+        </Card>
+
+        <Card>
+          <CardTitle>Safeguarding lead</CardTitle>
+          <p className="mt-2 text-sm text-muted">
+            The person colleges and T-Placement contact about a student&apos;s safety or welfare.
+          </p>
+          <div className="mt-2">
+            <Details
+              rows={[
+                ["Name", employer?.safeguarding_lead_name],
+                ["Email address", employer?.safeguarding_lead_email],
+                ["Phone number", employer?.safeguarding_lead_phone],
+              ]}
+            />
+          </div>
+        </Card>
+
+        <Card>
+          <CardTitle>People</CardTitle>
+          <div className="mt-4">
+            {members.length === 0 ? (
+              <p className="text-sm">Nobody belongs to this organisation.</p>
+            ) : (
+              <Table caption="People in this organisation" head={["Name", "Email address", "Role", "Joined"]}>
+                {members.map((member) => (
+                  <tr key={member.user_id}>
+                    <Td>{member.full_name || <span className="text-muted">No name given</span>}</Td>
+                    <Td className="break-all">{member.email}</Td>
+                    <Td>{MEMBERSHIP_ROLES[member.role]}</Td>
+                    <Td>{formatDate(londonDate(member.joined_at))}</Td>
+                  </tr>
+                ))}
+              </Table>
+            )}
+          </div>
+        </Card>
+
+        <Card>
+          <CardTitle>Documents</CardTitle>
+          <div className="mt-4">
+            {documents.length === 0 ? (
+              <p className="text-sm">This employer has not uploaded anything yet.</p>
+            ) : (
+              <DocumentTable
+                caption="Documents this employer has uploaded, newest first"
+                documents={documents}
+                today={today}
+                showKind
+                showExpiry
+                action={(document) =>
+                  document.checked_at ? null : (
+                    <TextLink href={checkDocumentHref(organisation.id, document.id)}>
+                      Check this document<span className="sr-only">: {document.file_name}</span>
+                    </TextLink>
+                  )
+                }
+              />
+            )}
+          </div>
+        </Card>
+
+        <Card>
+          <CardTitle>Decision</CardTitle>
+          <div className="mt-4">
+            <Decision
+              organisationId={organisation.id}
+              status={organisation.status}
+              seen={detailsToCheck(organisation)}
+              needed={stillNeeded(provided)}
+            />
+          </div>
+        </Card>
+      </div>
     </>
   );
 }

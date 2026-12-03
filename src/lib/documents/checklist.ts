@@ -22,7 +22,9 @@ export type DocumentSummary = {
   created_at: string;
 };
 
-type DocumentFacts = Pick<DocumentSummary, "kind" | "expires_on" | "checked_at">;
+// The three facts that decide where a document stands. Lists that only need to count
+// documents (T-Placement's queue of employers) read just these.
+export type DocumentFacts = Pick<DocumentSummary, "kind" | "expires_on" | "checked_at">;
 
 export type EmployerFacts = {
   companies_house_number: string | null;
@@ -69,13 +71,13 @@ const filled = (value: string | null | undefined) => Boolean(value && value.trim
 
 // Done: something of this kind has been checked and still counts. Waiting: nothing counts
 // yet, but something has been uploaded that we could still check. To do: neither.
-function documentStep(documents: DocumentSummary[], kind: DocumentKind, today: string): StepState {
+function documentStep(documents: DocumentFacts[], kind: DocumentKind, today: string): StepState {
   const states = documents.filter((document) => document.kind === kind).map((document) => documentState(document, today));
   if (states.includes("checked")) return "done";
   return states.includes("waiting") ? "waiting" : "todo";
 }
 
-export function checklistFor(employer: EmployerFacts | null, documents: DocumentSummary[], today: string): Checklist {
+export function checklistFor(employer: EmployerFacts | null, documents: DocumentFacts[], today: string): Checklist {
   return {
     registration: filled(employer?.companies_house_number) || filled(employer?.charity_number) ? "done" : "recommended",
     safeguardingLead:
