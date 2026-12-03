@@ -1,1 +1,105 @@
+# Local Supabase for development and tests: `npx supabase start`.
+#
+# This file configures the LOCAL stack only. The hosted project is set up in the Supabase
+# dashboard, and its Auth settings must match the [auth] sections below (see the README):
+# email confirmation on, both addresses confirm an email change, the same email templates,
+# and the same minimum password length.
+
 project_id = "t-placement"
+
+[api]
+# Only `public` is reachable through the API. Policy helpers live in `private`.
+schemas = ["public"]
+max_rows = 1000
+
+[db]
+major_version = 17
+
+[realtime]
+enabled = false
+
+[analytics]
+enabled = false
+
+[edge_runtime]
+enabled = false
+
+[storage]
+enabled = true
+file_size_limit = "10MiB"
+
+[auth]
+enabled = true
+# Links in emails start with this, so emails always send people to our own site.
+site_url = "http://localhost:3000"
+additional_redirect_urls = []
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+enable_signup = true
+enable_anonymous_sign_ins = false
+enable_manual_linking = false
+minimum_password_length = 10
+
+[auth.rate_limit]
+# Generous on purpose: locally every request comes from one address and the browser tests
+# sign in many times. The hosted project keeps Supabase's own limits.
+token_refresh = 1000
+sign_in_sign_ups = 1000
+token_verifications = 1000
+
+[auth.email]
+enabled = true
+# Nobody gets a session until they have proved they own the address. The app relies on
+# this: do not turn it off.
+enable_confirmations = true
+# Changing your email address needs a click from the old address and the new one.
+double_confirm_changes = true
+secure_password_change = false
+# Changing your password while signed in asks for the current one.
+require_current_password = true
+# Seconds between two emails to the same address. Short locally so tests are quick.
+max_frequency = "1s"
+otp_length = 6
+otp_expiry = 3600
+
+[auth.email.template.confirmation]
+subject = "Confirm your email address for T-Placement"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.magic_link]
+subject = "Your T-Placement sign-in link"
+content_path = "./supabase/templates/magic_link.html"
+
+[auth.email.template.recovery]
+subject = "Reset your T-Placement password"
+content_path = "./supabase/templates/recovery.html"
+
+[auth.email.template.email_change]
+subject = "Confirm your new email address for T-Placement"
+content_path = "./supabase/templates/email_change.html"
+
+[auth.email.template.invite]
+subject = "You have been invited to T-Placement"
+content_path = "./supabase/templates/invite.html"
+
+[auth.email.template.reauthentication]
+subject = "Your T-Placement security code"
+content_path = "./supabase/templates/reauthentication.html"
+
+[auth.email.notification.password_changed]
+enabled = true
+subject = "Your T-Placement password was changed"
+content_path = "./supabase/templates/password_changed_notification.html"
+
+[auth.email.notification.email_changed]
+enabled = true
+subject = "Your T-Placement email address was changed"
+content_path = "./supabase/templates/email_changed_notification.html"
+
+[auth.sms]
+enabled = false
+
+[auth.mfa.totp]
+enroll_enabled = false
+verify_enabled = false

@@ -2,6 +2,14 @@ node_modules/
 .env
 .env.*
 !.env.example
+.dev.vars
 .next/
+.open-next/
+.wrangler/
+next-env.d.ts
+*.tsbuildinfo
+cloudflare-env.d.ts
+test-results/
+playwright-report/
 supabase/.branches/
 supabase/.temp/

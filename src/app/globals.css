@@ -1,0 +1,47 @@
+@import "tailwindcss";
+
+/* Brand colours from the T-Placement brand board.
+   Teal fails contrast as text on white (and under white text), so:
+   - buttons are teal with navy text;
+   - teal-dark is the teal for links and text on light backgrounds (5.2:1 on white). */
+@theme {
+  --color-navy: #0a1b33;
+  --color-navy-soft: #1c3152;
+  --color-teal: #00b2a9;
+  --color-teal-bright: #19c7be;
+  --color-teal-dark: #007a70;
+  --color-teal-tint: #e0f5f3;
+  --color-offwhite: #f7f8fa;
+  --color-line: #e5e7eb;
+  --color-line-strong: #9ca3af;
+  --color-charcoal: #1f2937;
+  --color-muted: #4b5563;
+  --color-success: #15803d;
+  --color-success-tint: #e7f6ec;
+  --color-alert: #b91c1c;
+  --color-alert-tint: #fdecec;
+  --color-warning: #92400e;
+  --color-warning-tint: #fef3c7;
+
+  --font-sans: var(--font-inter-ext), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /* One clear focus style everywhere, for keyboard users. */
+  :focus-visible {
+    outline: 3px solid var(--color-navy);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 6px var(--color-teal-bright);
+  }
+
+  h1,
+  h2,
+  h3 {
+    color: var(--color-navy);
+    text-wrap: balance;
+  }
+}

@@ -1,0 +1,19 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "t-placement",
+	"main": ".open-next/worker.js",
+	// Must not be later than the date of the workerd that the installed wrangler ships.
+	"compatibility_date": "2026-11-29",
+	"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+	"assets": {
+		"directory": ".open-next/assets",
+		"binding": "ASSETS"
+	},
+	"observability": {
+		"enabled": true
+	}
+	// SITE_URL, SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY are set per environment in the
+	// Cloudflare dashboard (Workers > Settings > Variables), not here and not in .env files:
+	// .env files are compiled into the Worker bundle at build time.
+	// For `npm run cf:preview` on your own machine, put them in .dev.vars (see .env.example).
+}
