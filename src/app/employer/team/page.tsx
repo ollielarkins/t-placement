@@ -52,14 +52,14 @@ export default async function TeamPage({ searchParams }: PageProps<"/employer/te
       <PageHeader title="Team" lead={`The people who can use T-Placement for ${organisation.name}.`} />
 
       {justInvited ? (
-        <div className="mb-8">
+        // The link sits under the message, not inside it: the message is read out by screen
+        // readers when it appears, and a long address read aloud helps nobody.
+        <div className="mb-8 max-w-2xl space-y-3">
           <Notice tone="success" title={`The invitation for ${justInvited.email} is ready`}>
             <p>{sendInstruction(justInvited.email, justInvited.expires_at)}</p>
-            <div className="mt-3">
-              <CopyLink link={invitationLink(origin, justInvited.token)} describedAs={justInvited.email} />
-            </div>
-            <p className="mt-3">We have not emailed it. Sending it is up to you.</p>
+            <p className="mt-1">We have not emailed it. Sending it is up to you.</p>
           </Notice>
+          <CopyLink link={invitationLink(origin, justInvited.token)} describedAs={justInvited.email} />
         </div>
       ) : null}
 
