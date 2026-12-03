@@ -10,7 +10,9 @@
     "test": "vitest run",
     "test:db": "bash scripts/test-db.sh",
     "test:e2e": "playwright test",
+    "test:e2e:cf": "playwright test -c playwright.cloudflare.config.ts",
     "types:db": "supabase gen types typescript --schema public > src/lib/supabase/database.types.ts",
+    "env:local": "bash scripts/local-env.sh",
     "cf:build": "opennextjs-cloudflare build",
     "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "cf:typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"

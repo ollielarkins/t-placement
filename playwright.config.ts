@@ -2,7 +2,8 @@ import { defineConfig, devices } from "@playwright/test";
 
 // Browser tests. They drive the built app (`npm run build` first) against the local
 // Supabase stack (`npx supabase start`), reading the emails it sends from its mail catcher.
-// SITE_URL in .env.local must match the address below.
+// SITE_URL in .env.local must match the address below (`npm run env:local` writes it).
+// playwright.cloudflare.config.ts runs the same tests against the Cloudflare build.
 const baseURL = "http://localhost:3000";
 
 export default defineConfig({
