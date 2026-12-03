@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { DOWNLOAD_CONTENT_SECURITY_POLICY, MAX_FORM_POST_BYTES } from "@/lib/documents/files";
 import { siteOrigin, supabaseKey, supabaseUrl } from "@/lib/env";
 import { isSessionCookie, isSignedOutSession, sessionCookieOptions, SIGNED_OUT_COOKIE } from "@/lib/supabase/cookies";
 
@@ -61,12 +62,18 @@ function contentSecurityPolicy(nonce: string): string {
   ].join("; ");
 }
 
+// Uploaded documents are downloaded from /files/<id> (src/app/files/[id]/route.ts).
+const DOWNLOAD_PATH = /^\/files\/[^/]+$/;
+
 type PendingCookie = { name: string; value: string; options: CookieOptions };
 
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const nonce = btoa(crypto.randomUUID());
-  const csp = contentSecurityPolicy(nonce);
+  // An uploaded file is untrusted, so a download gets a policy that allows nothing at all
+  // instead of the one for our own pages. It has to be chosen here: a header set by the
+  // proxy is kept, and the same header set later by the route is dropped.
+  const csp = DOWNLOAD_PATH.test(pathname) ? DOWNLOAD_CONTENT_SECURITY_POLICY : contentSecurityPolicy(nonce);
   const pendingCookies: PendingCookie[] = [];
   const extraHeaders: Record<string, string> = {};
 
@@ -88,6 +95,17 @@ export async function proxy(request: NextRequest) {
     if (crossSite || (origin !== null && origin !== siteOrigin())) {
       return finish(new NextResponse("This request did not come from T-Placement.", { status: 403 }));
     }
+  }
+
+  //    A form post too big for a Server Action to read. Next.js would answer it with a bare
+  //    "Internal Server Error", as if the site had broken. The only posts this big are file
+  //    uploads, so send the person back to the page they were on with ?problem=too-big,
+  //    and the page says the file was too big. Nothing of the body is read. The address is
+  //    built from the one that was asked for, so it can only ever be on this site.
+  if (request.method === "POST" && Number(request.headers.get("content-length")) > MAX_FORM_POST_BYTES) {
+    const samePage = request.nextUrl.clone();
+    samePage.search = "?problem=too-big";
+    return finish(NextResponse.redirect(samePage, 303));
   }
 
   // The page that renders next reads these request headers. Next.js takes the nonce from

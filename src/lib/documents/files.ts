@@ -16,6 +16,11 @@ export const DOCUMENTS_BUCKET = "organisation-documents";
 // The same number as the Storage bucket's own limit: 10 MB.
 export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 
+// The most a form post may weigh before Next.js refuses to read it: the same number as
+// serverActions.bodySizeLimit in next.config.ts ("11mb"), a little above the file limit to
+// leave room for the rest of the form. src/proxy.ts answers anything bigger itself.
+export const MAX_FORM_POST_BYTES = 11 * 1024 * 1024;
+
 // For <input type="file" accept>. A hint to the browser's file picker, not a check.
 export const DOCUMENT_ACCEPT = "application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png";
 
