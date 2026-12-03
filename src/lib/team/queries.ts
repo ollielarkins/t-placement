@@ -1,0 +1,76 @@
+import "server-only";
+import { pageRange } from "@/lib/admin/paging";
+import { getClient } from "@/lib/auth/session";
+import { DataError, rowOf, rowsOf } from "@/lib/errors";
+
+// What the team pages read. Every query runs as the signed-in person. The database returns
+// an organisation's members to its own members and its invitations to its admins, and
+// nothing to anyone else.
+
+export const MEMBERS_PER_PAGE = 50;
+
+// An organisation can have 100 invitations waiting at most (the database refuses more), so
+// the whole list always fits on the page.
+const INVITATIONS_LIMIT = 100;
+
+// One page of the people in the organisation, in the order they joined, with the address
+// each signs in with. Names alone cannot tell two people apart.
+export async function listMembers(organisationId: string, page: number) {
+  const supabase = await getClient();
+  const { from, to } = pageRange(page, MEMBERS_PER_PAGE);
+  const result = await supabase
+    .rpc("organisation_members", { p_organisation_id: organisationId }, { count: "exact" })
+    .order("joined_at")
+    .order("user_id")
+    .range(from, to);
+  // Asking for a page past the end is not a fault: it is an empty page.
+  if (result.error && result.error.code !== "PGRST103") throw new DataError("Reading the team", result.error);
+  return { members: result.data ?? [], total: result.count ?? 0 };
+}
+
+export type TeamMember = Awaited<ReturnType<typeof listMembers>>["members"][number];
+
+// One person in the organisation, or null when they are not in it.
+export async function getMember(organisationId: string, userId: string): Promise<TeamMember | null> {
+  const supabase = await getClient();
+  return rowOf(
+    await supabase.rpc("organisation_members", { p_organisation_id: organisationId }).eq("user_id", userId).maybeSingle(),
+    "Reading a member of the team",
+  );
+}
+
+const INVITATION_COLUMNS = "id, email, membership_role, token, expires_at, accepted_at, created_at";
+
+// The invitations nobody has accepted yet, newest first. Ones that have run out are
+// included: they count towards the limit until they are cancelled.
+export async function listInvitations(organisationId: string) {
+  const supabase = await getClient();
+  return rowsOf(
+    await supabase
+      .from("invitations")
+      .select(INVITATION_COLUMNS)
+      .eq("organisation_id", organisationId)
+      .is("accepted_at", null)
+      .order("created_at", { ascending: false })
+      .order("id")
+      .limit(INVITATIONS_LIMIT),
+    "Reading the invitations",
+  );
+}
+
+export type TeamInvitation = Awaited<ReturnType<typeof listInvitations>>[number];
+
+// One of this organisation's invitations, accepted or not. Null for an id that is not
+// one of them, so another organisation's invitation looks the same as one that does not exist.
+export async function getInvitation(organisationId: string, invitationId: string): Promise<TeamInvitation | null> {
+  const supabase = await getClient();
+  return rowOf(
+    await supabase
+      .from("invitations")
+      .select(INVITATION_COLUMNS)
+      .eq("id", invitationId)
+      .eq("organisation_id", organisationId)
+      .maybeSingle(),
+    "Reading an invitation",
+  );
+}

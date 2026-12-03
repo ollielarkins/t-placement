@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Browser, type Locator, type Page } from "@playwright/test";
-import { createEmployer, signIn, type Account, type Employer } from "./people";
+import { createAccountAt, createEmployer, signIn, type Account, type Employer } from "./people";
 import { adminClient } from "./stack";
 import { actingAs, addDocument, setSafeguardingLead, tinyPdf } from "./world";
 
@@ -120,6 +120,100 @@ export async function checkDocument(admin: Pick<Account, "email" | "password">, 
 export async function setInsuranceExpiry(documentId: string, expiresOn: string) {
   const { data, error } = await adminClient().from("documents").update({ expires_on: expiresOn }).eq("id", documentId).select("id");
   if (error || data?.length !== 1) throw new Error(`Could not change the expiry date: ${error?.message ?? "no such document"}`);
+}
+
+// ---------------------------------------------------------------------------
+// The team: members and invitations
+// ---------------------------------------------------------------------------
+
+export type StoredInvitation = {
+  id: string;
+  email: string;
+  membership_role: string | null;
+  token: string;
+  expires_at: string;
+  accepted_at: string | null;
+};
+
+// Every invitation an organisation has made that is still in the database, oldest first.
+export async function invitationsOf(organisationId: string): Promise<StoredInvitation[]> {
+  const { data, error } = await adminClient()
+    .from("invitations")
+    .select("id, email, membership_role, token, expires_at, accepted_at")
+    .eq("organisation_id", organisationId)
+    .order("created_at");
+  if (error) throw new Error(`Could not read the invitations: ${error.message}`);
+  return data as StoredInvitation[];
+}
+
+// An organisation admin invites an address, the way the team page does. Returns the
+// invitation with its token, which is what the link to send carries.
+export async function invite(
+  admin: Pick<Account, "email" | "password">,
+  organisationId: string,
+  email: string,
+  role: "member" | "admin" = "member",
+): Promise<StoredInvitation> {
+  const client = await actingAs(admin);
+  const { data, error } = await client.rpc("invite_to_organisation", {
+    p_organisation_id: organisationId,
+    p_email: email,
+    p_user_role: "employer",
+    p_membership_role: role,
+  });
+  if (error) throw new Error(`Could not send the invitation: ${error.message}`);
+  const invitation = (await invitationsOf(organisationId)).find((row) => row.id === data);
+  if (!invitation) throw new Error("The invitation was made but cannot be read back");
+  return invitation;
+}
+
+// Time passing: an invitation lasts 14 days, and a test cannot wait that long.
+export async function expireInvitation(invitationId: string) {
+  const past = new Date(Date.now() - 60_000).toISOString();
+  const { data, error } = await adminClient().from("invitations").update({ expires_at: past }).eq("id", invitationId).select("id");
+  if (error || data?.length !== 1) throw new Error(`Could not expire the invitation: ${error?.message ?? "no such invitation"}`);
+}
+
+// Who is in an organisation and with which role, in the order they joined.
+export async function membersOf(organisationId: string): Promise<{ user_id: string; role: string }[]> {
+  const { data, error } = await adminClient()
+    .from("memberships")
+    .select("user_id, role")
+    .eq("organisation_id", organisationId)
+    .order("created_at");
+  if (error) throw new Error(`Could not read the members: ${error.message}`);
+  return data as { user_id: string; role: string }[];
+}
+
+// Fills an organisation with this many more plain members, written straight into the
+// database: inviting and joining fifty people one at a time would take the test minutes.
+// For lists that have to run to a second page.
+export async function addManyMembers(organisationId: string, count: number): Promise<Account[]> {
+  const tag = randomUUID().slice(0, 8);
+  const accounts: Account[] = [];
+  for (let start = 0; start < count; start += 10) {
+    const batch = Array.from({ length: Math.min(10, count - start) }, (_, index) => {
+      const number = String(start + index + 1).padStart(2, "0");
+      return createAccountAt(`crowd-${tag}-${number}@example.test`, `Crowd Member ${number}`);
+    });
+    accounts.push(...(await Promise.all(batch)));
+  }
+  const ids = accounts.map((account) => account.id);
+  const admin = adminClient();
+  const roles = await admin.from("profiles").update({ role: "employer" }).in("id", ids).select("id");
+  if (roles.error || roles.data.length !== count) throw new Error(`Could not set the roles: ${roles.error?.message ?? "rows missing"}`);
+  // Joined a second apart, starting just after now, so the order on the page is the order made.
+  const now = Date.now();
+  const joined = await admin.from("memberships").insert(
+    ids.map((id, index) => ({
+      user_id: id,
+      organisation_id: organisationId,
+      role: "member",
+      created_at: new Date(now + (index + 1) * 1000).toISOString(),
+    })),
+  );
+  if (joined.error) throw new Error(`Could not add the members: ${joined.error.message}`);
+  return accounts;
 }
 
 // ---------------------------------------------------------------------------

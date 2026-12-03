@@ -103,6 +103,12 @@ export const MEMBERSHIP_ROLES: Record<Enums["membership_role"], string> = {
   member: "Member",
 };
 
+// The same roles inside a sentence: "You will join as a member".
+export const MEMBERSHIP_ROLE_IN_A_SENTENCE: Record<Enums["membership_role"], string> = {
+  admin: "an admin",
+  member: "a member",
+};
+
 export const DOCUMENT_KINDS: Record<Enums["document_kind"], string> = {
   insurance: "Employer's liability insurance",
   risk_assessment: "Risk assessment",
