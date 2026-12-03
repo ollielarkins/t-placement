@@ -385,17 +385,26 @@ test("waiting employers are listed oldest first", async ({ page }) => {
   await createEmployer("oldest-first-b", secondName);
 
   await signIn(page, tpAdmin.email);
-  // Where each one is: which page of the queue, and which row on it.
-  const positionOf = async (name: string) => {
-    await findInWaitingQueue(page, name);
-    const names = await page.getByRole("table").getByRole("link").allInnerTexts();
-    return [Number(new URL(page.url()).searchParams.get("page") ?? 1), names.indexOf(name)] as const;
-  };
-  const [firstPage, firstRow] = await positionOf(firstName);
-  const [secondPage, secondRow] = await positionOf(secondName);
-  expect(firstRow).toBeGreaterThanOrEqual(0);
-  expect(secondRow).toBeGreaterThanOrEqual(0);
-  expect(firstPage * 100 + firstRow).toBeLessThan(secondPage * 100 + secondRow);
+  const namesOnThisPage = () => page.getByRole("table").getByRole("link").allInnerTexts();
+  const pageNumber = () => Number(new URL(page.url()).searchParams.get("page") ?? 1);
+
+  // Other tests add, verify and reject employers while this one runs, and each of those
+  // moves every row after it. So the two are compared as they stand in one load of one
+  // page. When a page boundary falls between them, the older one must be on an earlier
+  // page; if the rows moved between those two looks, it looks again. A list in the wrong
+  // order fails every time, however often it is looked at.
+  await expect(async () => {
+    await findInWaitingQueue(page, secondName);
+    const names = await namesOnThisPage();
+    expect(names).toContain(secondName);
+    if (names.includes(firstName)) {
+      expect(names.indexOf(firstName)).toBeLessThan(names.indexOf(secondName));
+      return;
+    }
+    const pageOfSecond = pageNumber();
+    await findInWaitingQueue(page, firstName);
+    expect(pageNumber()).toBeLessThan(pageOfSecond);
+  }).toPass({ timeout: 30_000 });
 });
 
 test("an admin reads the concerns people have raised, newest first", async ({ page }) => {
