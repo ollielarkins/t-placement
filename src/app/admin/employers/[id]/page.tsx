@@ -152,7 +152,7 @@ export default async function AdminEmployerPage({ params, searchParams }: PagePr
                 action={(document) =>
                   document.checked_at ? null : (
                     <TextLink href={checkDocumentHref(organisation.id, document.id)}>
-                      Check this document<span className="sr-only">: {document.file_name}</span>
+                      Check this document<span className="sr-only"> {document.file_name}</span>
                     </TextLink>
                   )
                 }

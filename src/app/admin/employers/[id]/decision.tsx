@@ -18,19 +18,27 @@ type DecisionProps = {
 // What an admin can decide about this employer from the status it has now.
 export function Decision({ organisationId, status, seen, needed }: DecisionProps) {
   const decisions = decisionsFor(status);
+  const canVerify = decisions.includes("verify");
   const suspended = status === "suspended";
 
   return (
     <div className="space-y-6 text-sm">
-      {status === "rejected" ? (
-        <p>
-          We told this employer we could not verify it. It can change its details and ask us to check again, which moves
-          it back to Waiting. You can also verify it from here.
-        </p>
-      ) : null}
+      {/*
+        The verify form is always here, even when there is nothing in it to press. When
+        verifying is refused the page under it is read again, and what it then shows may no
+        longer include the button (the insurance ran out, or a detail was taken away). The
+        form staying in place is what keeps the reason for the refusal on the screen. It is
+        only hidden when verifying is not on offer at all.
+      */}
+      <ActionForm action={verifyEmployerAction} className={canVerify ? "space-y-4" : "hidden"}>
+        {status === "rejected" ? (
+          <p>
+            We told this employer we could not verify it. It can change its details and ask us to check again, which
+            moves it back to Waiting. You can also verify it from here.
+          </p>
+        ) : null}
 
-      {decisions.includes("verify") ? (
-        needed.length > 0 ? (
+        {canVerify && needed.length > 0 ? (
           <Notice title={suspended ? "The suspension cannot be lifted yet" : "This employer cannot be verified yet"}>
             <p>It still needs:</p>
             <ul className="mt-1 list-disc pl-5">
@@ -39,31 +47,29 @@ export function Decision({ organisationId, status, seen, needed }: DecisionProps
               ))}
             </ul>
           </Notice>
-        ) : (
-          <div>
+        ) : null}
+
+        {canVerify && needed.length === 0 ? (
+          <>
             <p>
               {suspended
                 ? "Lifting the suspension verifies this employer again. Listings that were paused stay paused until the employer makes them live."
                 : "Verifying lets this employer publish listings that students can see."}
             </p>
-            <div className="mt-4">
-              <ActionForm action={verifyEmployerAction} className="space-y-4">
-                <input type="hidden" name="organisation_id" value={organisationId} />
-                <input type="hidden" name="seen_status" value={status} />
-                {SEEN_FIELDS.map((field) => (
-                  <input key={field} type="hidden" name={seenFieldName(field)} value={seen[field]} />
-                ))}
-                <CheckboxField
-                  name="confirm"
-                  label="I have checked this employer's details and read its documents"
-                  hint="The name, the numbers, the safeguarding lead, the insurance and the risk assessment, as they are on this page."
-                />
-                <SubmitButton pendingLabel="Verifying">{suspended ? "Lift the suspension" : "Verify employer"}</SubmitButton>
-              </ActionForm>
-            </div>
-          </div>
-        )
-      ) : null}
+            <input type="hidden" name="organisation_id" value={organisationId} />
+            <input type="hidden" name="seen_status" value={status} />
+            {SEEN_FIELDS.map((field) => (
+              <input key={field} type="hidden" name={seenFieldName(field)} value={seen[field]} />
+            ))}
+            <CheckboxField
+              name="confirm"
+              label="I have checked this employer's details and read its documents"
+              hint="The name, the numbers, the safeguarding lead, the insurance and the risk assessment, as they are on this page."
+            />
+            <SubmitButton pendingLabel="Verifying">{suspended ? "Lift the suspension" : "Verify employer"}</SubmitButton>
+          </>
+        ) : null}
+      </ActionForm>
 
       {decisions.includes("reject") ? (
         <div className="border-t border-line pt-6">

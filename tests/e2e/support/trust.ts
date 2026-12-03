@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Browser, type Locator, type Page } from "@playwright/test";
-import { signIn, type Account, type Employer } from "./people";
+import { createEmployer, signIn, type Account, type Employer } from "./people";
 import { adminClient } from "./stack";
-import { actingAs, tinyPdf } from "./world";
+import { actingAs, addDocument, setSafeguardingLead, tinyPdf } from "./world";
 
 // Helpers for the tests of checks and documents, the team pages and T-Placement's own
 // admin pages. Everything here is made up: no real files, people or organisations.
@@ -81,6 +81,30 @@ export async function setColleagueRole(
 export async function removePlatformAdmin(account: Pick<Account, "id">) {
   const { data, error } = await adminClient().from("profiles").update({ role: null }).eq("id", account.id).select("id");
   if (error || data?.length !== 1) throw new Error(`Could not remove the admin role: ${error?.message ?? "no profile row"}`);
+}
+
+// A name no other test is using, so a row can be found in a list that every test adds to.
+export function uniqueName(prefix: string): string {
+  return `${prefix} ${randomUUID().slice(0, 8)} Ltd`;
+}
+
+// An employer that has given everything and had both documents checked, but has not been
+// verified yet: the moment just before an admin decides.
+export async function createReadyEmployer(label: string, organisationName: string, admin: Pick<Account, "email" | "password">) {
+  const employer = await createEmployer(label, organisationName);
+  await setSafeguardingLead(employer);
+  const insurance = await addDocument(employer, "insurance");
+  const riskAssessment = await addDocument(employer, "risk_assessment");
+  await checkDocument(admin, insurance);
+  await checkDocument(admin, riskAssessment);
+  return { employer, insurance, riskAssessment };
+}
+
+// The employer changes its own name, as its admin can on the edit page until it is verified.
+export async function renameOrganisation(employer: Pick<Employer, "email" | "password" | "organisationId">, name: string) {
+  const client = await actingAs(employer);
+  const { data, error } = await client.from("organisations").update({ name }).eq("id", employer.organisationId).select("id");
+  if (error || data?.length !== 1) throw new Error(`Could not rename the organisation: ${error?.message ?? "nothing was changed"}`);
 }
 
 // A T-Placement admin marks a document as checked, the way the admin pages do. For
@@ -164,6 +188,19 @@ export async function storedFileTypes(organisationId: string): Promise<Record<st
   return Object.fromEntries(data.map((file) => [file.name, String((file.metadata as { mimetype?: string } | null)?.mimetype)]));
 }
 
+export async function listingStatus(listingId: string): Promise<string> {
+  const { data, error } = await adminClient().from("listings").select("status").eq("id", listingId).single();
+  if (error) throw new Error(`Could not read the listing: ${error.message}`);
+  return (data as { status: string }).status;
+}
+
+// How many rows a table holds, optionally only those matching some columns.
+export async function countRows(table: "reports" | "organisations", match: Record<string, string> = {}): Promise<number> {
+  const { count, error } = await adminClient().from(table).select("id", { count: "exact", head: true }).match(match);
+  if (error) throw new Error(`Could not count ${table}: ${error.message}`);
+  return count ?? 0;
+}
+
 // The notifications of one kind that a person has been sent.
 export async function notificationsFor(account: Pick<Account, "id">, kind: string): Promise<Record<string, unknown>[]> {
   const { data, error } = await adminClient().from("notifications").select("payload").eq("user_id", account.id).eq("kind", kind);
@@ -213,6 +250,24 @@ export function cardTitled(page: Page, title: string): Locator {
 // One numbered step of the checks list, found by its title.
 export function checkStep(page: Page, title: string): Locator {
   return page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: title }) });
+}
+
+// The queue of employers shows 25 to a page. Waiting employers come oldest first, and every
+// test adds employers to the same database, so a new one is on the last page or, if other
+// tests are adding more at the same moment, shortly before it. Opens the page it is on and
+// returns its row.
+export async function findInWaitingQueue(page: Page, organisationName: string): Promise<Locator> {
+  await page.goto("/admin");
+  const tab = page.getByRole("navigation", { name: "Employers by status" }).getByRole("link", { name: /^Waiting/ });
+  const waiting = Number(/\((\d+)\)/.exec(await tab.innerText())?.[1] ?? 0);
+  const lastPage = Math.max(1, Math.ceil(waiting / 25));
+  for (let number = lastPage; number >= Math.max(1, lastPage - 3); number--) {
+    await page.goto(number === 1 ? "/admin" : `/admin?page=${number}`);
+    const row = page.getByRole("row").filter({ has: page.getByRole("link", { name: organisationName, exact: true }) });
+    await expect(page.getByRole("heading", { name: "Employer checks" })).toBeVisible();
+    if ((await row.count()) > 0) return row;
+  }
+  throw new Error(`${organisationName} is not on the last pages of the Waiting tab`);
 }
 
 // ---------------------------------------------------------------------------
