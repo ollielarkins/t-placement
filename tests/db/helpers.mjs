@@ -214,3 +214,34 @@ export async function uploadDocument(userId, organisation, kind, expiresOn = nul
   await upload(userId, path);
   return { id: await addDocument(userId, organisation, kind, path, expiresOn), path };
 }
+
+// ---------------------------------------------------------------------------
+// Verifying an employer
+// ---------------------------------------------------------------------------
+
+export const setSafeguardingLead = (employerAdmin, org, name = 'Safeguarding Lead', email = 'safeguarding@example.test') =>
+  rows(employerAdmin,
+    'update public.employers set safeguarding_lead_name = $2, safeguarding_lead_email = $3 where organisation_id = $1',
+    [org, name, email]);
+
+// Everything T-Placement needs before it can verify an employer: a safeguarding lead,
+// checked insurance that has not expired and a checked risk assessment.
+export async function makeVerifiable(employerAdmin, org, admin) {
+  await setSafeguardingLead(employerAdmin, org);
+  const insurance = await uploadDocument(employerAdmin, org, 'insurance', daysFromToday(300));
+  const risk = await uploadDocument(employerAdmin, org, 'risk_assessment');
+  await rpc(admin, 'admin_check_document', { p_document_id: insurance.id });
+  await rpc(admin, 'admin_check_document', { p_document_id: risk.id });
+  return { insurance, risk };
+}
+
+export const setOrganisationStatus = (admin, org, status, note) =>
+  rpc(admin, 'admin_set_organisation_status', {
+    p_organisation_id: org, p_status: status, ...(note === undefined ? {} : { p_note: note }),
+  });
+
+export async function verifyEmployer(employerAdmin, org, admin) {
+  const documents = await makeVerifiable(employerAdmin, org, admin);
+  await setOrganisationStatus(admin, org, 'verified');
+  return documents;
+}

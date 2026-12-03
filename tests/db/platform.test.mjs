@@ -5,6 +5,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
+import { makeVerifiable } from './helpers.mjs';
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 2 });
 after(() => pool.end());
@@ -172,7 +173,11 @@ test('employers sign up, but cannot publish until verified', async () => {
   id.listing = (await insertListing(id.employerUser, id.employer, 'draft'))[0].id;
   id.hiddenListing = (await insertListing(id.unverifiedUser, id.unverified, 'draft'))[0].id;
 
-  await rpc(id.admin, 'admin_set_organisation_status', { p_organisation_id: id.employer, p_status: 'verified' });
+  // Verifying an employer now needs a safeguarding lead and checked documents first.
+  const verify = () => rpc(id.admin, 'admin_set_organisation_status', { p_organisation_id: id.employer, p_status: 'verified' });
+  await assert.rejects(verify(), /cannot be verified yet/);
+  await makeVerifiable(id.employerUser, id.employer, id.admin);
+  await verify();
   await rows(id.employerUser, "update public.listings set status = 'live' where id = $1", [id.listing]);
 
   const [published] = await rows(id.employerUser, 'select status, published_at from public.listings where id = $1', [id.listing]);
