@@ -68,7 +68,10 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
           </Card>
         </div>
 
-        <div className="space-y-6">
+        {/* Beside both rows on a wide screen, so the messages sit straight under the cover
+            note. On a narrow one it comes between them: who, what they wrote, the decision,
+            then the conversation. */}
+        <div className="space-y-6 lg:row-span-2">
           <Card>
             <CardTitle>Status</CardTitle>
             <p className="mt-3">

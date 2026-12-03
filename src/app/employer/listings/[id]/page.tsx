@@ -27,7 +27,7 @@ export async function generateMetadata({ params }: PageProps<"/employer/listings
 function statusMeaning(listing: Listing, today: string): string {
   switch (listing.status) {
     case "draft":
-      return "Only your organisation can see this draft.";
+      return "This is a draft. Students cannot see it yet.";
     case "live":
       return listing.closing_date && listing.closing_date < today
         ? "Students can see this listing, but the closing date has passed so they can no longer apply."

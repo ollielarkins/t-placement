@@ -154,6 +154,7 @@ test("any member of the organisation can manage its listings", async ({ page }) 
   await page.goto("/employer/listings");
   await page.getByRole("link", { name: "Started by a colleague" }).click();
   await page.getByRole("link", { name: "Change listing" }).click();
+  await expect(page.getByRole("heading", { name: "Change this listing" })).toBeVisible();
   await page.getByLabel("Title").fill("Finished by a member");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("status")).toContainText("Your changes have been saved.");

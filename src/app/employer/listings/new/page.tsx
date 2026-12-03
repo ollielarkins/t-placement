@@ -19,7 +19,7 @@ export default async function NewListingPage() {
     <>
       <PageHeader
         title="Create a listing"
-        lead="This saves a draft that only your organisation can see. Only the title is needed to save. To publish, a listing also needs a description, a route, a postcode and a start date."
+        lead="This saves a draft, which students cannot see. Only the title is needed to save. To publish, a listing also needs a description, a route, a postcode and a start date."
         back={{ href: "/employer/listings", label: "listings" }}
       />
       <Card className="max-w-2xl">

@@ -52,7 +52,7 @@ test("creating a draft with only a title, finishing it and publishing it", async
   expect(await listingRow(listingId!)).toMatchObject({ status: "draft", title: "Electrical engineering placement", postcode: null });
 
   // The page says what is still needed, and does not offer to publish until it is there.
-  await expect(page.getByText("Only your organisation can see this draft.")).toBeVisible();
+  await expect(page.getByText("This is a draft. Students cannot see it yet.")).toBeVisible();
   const todo = page.getByRole("listitem").filter({ hasText: "To do" });
   await expect(todo).toHaveText([
     /A description of at least 50 characters.*There is no description yet\./,
