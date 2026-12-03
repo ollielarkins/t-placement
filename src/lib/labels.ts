@@ -49,6 +49,36 @@ export const VERIFICATION_STATUS_BADGE: Labels<Enums["verification_status"]> = {
   suspended: { label: "Suspended", tone: "error" },
 };
 
+// The steps an employer goes through before we verify it (src/lib/documents/checklist.ts),
+// in the words the employer sees.
+export const CHECK_STEP_STATUS: Labels<"done" | "waiting" | "todo" | "recommended"> = {
+  done: { label: "Done", tone: "success" },
+  waiting: { label: "Waiting for us to check", tone: "info" },
+  todo: { label: "To do", tone: "warning" },
+  recommended: { label: "Recommended", tone: "neutral" },
+};
+
+// The same steps in the words T-Placement's own staff see.
+export const ADMIN_CHECK_STEP_STATUS: Labels<"done" | "waiting" | "todo" | "recommended"> = {
+  done: { label: "Checked", tone: "success" },
+  waiting: { label: "To check", tone: "warning" },
+  todo: { label: "Not provided", tone: "neutral" },
+  recommended: { label: "Not given", tone: "neutral" },
+};
+
+// One uploaded document. Pages add the date: "Checked on 3 December 2026".
+export const DOCUMENT_STATUS: Labels<"waiting" | "checked" | "expired"> = {
+  waiting: { label: "Waiting to be checked", tone: "warning" },
+  checked: { label: "Checked", tone: "success" },
+  expired: { label: "Expired", tone: "error" },
+};
+
+export const REPORT_STATUS: Labels<Enums["report_status"]> = {
+  open: { label: "Open", tone: "warning" },
+  investigating: { label: "Being looked into", tone: "info" },
+  closed: { label: "Closed", tone: "neutral" },
+};
+
 export const MEMBERSHIP_ROLES: Record<Enums["membership_role"], string> = {
   admin: "Admin",
   member: "Member",
