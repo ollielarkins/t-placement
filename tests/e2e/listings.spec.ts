@@ -1,7 +1,16 @@
 import { expect, test } from "@playwright/test";
 import { createEmployer, signIn } from "./support/people";
-import { alertSaying, listingIds, listingRow, verifiedEmployer } from "./support/pipeline";
-import { daysFromToday } from "./support/world";
+import { alertSaying, listingIds, listingRow, setHiddenField, sharedAdmin, verifiedEmployer } from "./support/pipeline";
+import {
+  actingAs,
+  createCollege,
+  createListing,
+  createStudent,
+  daysFromToday,
+  placeStudent,
+  publishListing,
+  setOrganisationStatus,
+} from "./support/world";
 
 const DESCRIPTION =
   "You will work alongside our maintenance engineers on panel wiring, testing and fault finding. A named supervisor will look after you.";
@@ -138,4 +147,218 @@ test("an employer that has not been verified can save drafts but is not offered 
   await expect(page.getByRole("button", { name: "Publish listing" })).toHaveCount(0);
   await page.getByRole("link", { name: "See what we need from you" }).click();
   await expect(page).toHaveURL("/employer/organisation/verification");
+});
+
+test("pausing a live listing, publishing it again and closing it for good", async ({ page }) => {
+  const employer = await verifiedEmployer("listing-status");
+  const listingId = await publishListing(employer);
+  await signIn(page, employer.email);
+  await page.goto(`/employer/listings/${listingId}`);
+
+  // Live: it can be paused, changed or closed. There is nothing to publish or delete.
+  await expect(page.getByRole("button", { name: "Publish listing" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Delete draft" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Pause listing" }).click();
+  await expect(page.getByRole("status")).toContainText("Your listing is paused. Nobody can apply until you publish it again.");
+  await expect(page.getByText("Nobody can apply while this listing is paused.")).toBeVisible();
+  expect(await listingRow(listingId)).toMatchObject({ status: "paused" });
+
+  // Paused: publish again or close.
+  await expect(page.getByRole("heading", { name: "Before you can publish again" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pause listing" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Publish listing again" }).click();
+  await expect(page.getByRole("status")).toContainText("Your listing is live. Students can now apply.");
+  expect(await listingRow(listingId)).toMatchObject({ status: "live" });
+
+  // Closing is final, so it is asked about on its own page. Backing out changes nothing.
+  await page.getByRole("link", { name: "Close listing" }).click();
+  await expect(page.getByRole("heading", { name: "Close this listing?" })).toBeVisible();
+  await expect(page.getByText("Closing is final. A closed listing cannot be reopened or changed.")).toBeVisible();
+  await page.getByRole("link", { name: "Cancel" }).click();
+  await expect(page).toHaveURL(`/employer/listings/${listingId}`);
+  expect(await listingRow(listingId)).toMatchObject({ status: "live" });
+
+  await page.getByRole("link", { name: "Close listing" }).click();
+  await page.getByRole("button", { name: "Close listing" }).click();
+  await expect(page.getByRole("status")).toContainText("Your listing is closed. Nobody else can apply.");
+  expect(await listingRow(listingId)).toMatchObject({ status: "closed" });
+
+  // Closed: there is nothing left to press, and its other pages lead back here.
+  await expect(page.getByText("Nobody else can apply. A closed listing cannot be reopened or changed.")).toBeVisible();
+  for (const name of ["Publish listing", "Pause listing", "Close listing", "Change listing", "Delete draft"]) {
+    await expect(page.getByRole("button", { name })).toHaveCount(0);
+    await expect(page.getByRole("link", { name })).toHaveCount(0);
+  }
+  for (const part of ["edit", "close", "delete"]) {
+    await page.goto(`/employer/listings/${listingId}/${part}`);
+    await expect(page).toHaveURL(`/employer/listings/${listingId}`);
+  }
+
+  // A form cannot reach it either. Each form carries its listing's id in a hidden field,
+  // so here another listing's forms are pointed at the closed one.
+  const draftId = await createListing(employer, { title: "Another placement" });
+  await page.goto(`/employer/listings/${draftId}/edit`);
+  await setHiddenField(page, "listing_id", listingId);
+  await page.getByLabel("Title").fill("Changed after closing");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(alertSaying(page, "A closed listing cannot be changed.")).toBeVisible();
+
+  await page.goto(`/employer/listings/${draftId}`);
+  await setHiddenField(page, "listing_id", listingId);
+  await page.getByRole("button", { name: "Publish listing" }).click();
+  await expect(alertSaying(page, "A listing cannot go from closed to live.")).toBeVisible();
+  expect(await listingRow(listingId)).toMatchObject({ status: "closed", title: "Electrical engineering placement" });
+  expect(await listingRow(draftId)).toMatchObject({ status: "draft", title: "Another placement" });
+});
+
+test("deleting a draft, and only a draft", async ({ page }) => {
+  const employer = await verifiedEmployer("listing-delete");
+  const draftId = await createListing(employer, { title: "Draft to delete" });
+  const liveId = await publishListing(employer, { title: "Live listing to keep" });
+  await signIn(page, employer.email);
+
+  // Deleting is asked about on its own page. Backing out changes nothing.
+  await page.goto(`/employer/listings/${draftId}`);
+  await page.getByRole("link", { name: "Delete draft" }).click();
+  await expect(page.getByRole("heading", { name: "Delete this draft?" })).toBeVisible();
+  await expect(page.getByText("This cannot be undone.")).toBeVisible();
+  await page.getByRole("link", { name: "Cancel" }).click();
+  await expect(page).toHaveURL(`/employer/listings/${draftId}`);
+  expect(await listingRow(draftId)).not.toBeNull();
+
+  // A live listing has no delete page, and the draft's delete form cannot be pointed at it.
+  await page.goto(`/employer/listings/${liveId}/delete`);
+  await expect(page).toHaveURL(`/employer/listings/${liveId}`);
+  await page.goto(`/employer/listings/${draftId}/delete`);
+  await setHiddenField(page, "listing_id", liveId);
+  await page.getByRole("button", { name: "Delete draft" }).click();
+  await expect(alertSaying(page, "This listing could not be deleted. Only a draft can be deleted.")).toBeVisible();
+  expect(await listingRow(liveId)).toMatchObject({ status: "live" });
+  expect(await listingRow(draftId)).not.toBeNull();
+
+  await page.goto(`/employer/listings/${draftId}/delete`);
+  await page.getByRole("button", { name: "Delete draft" }).click();
+  await expect(page).toHaveURL("/employer/listings?notice=listing-deleted");
+  await expect(page.getByRole("status")).toContainText("The draft has been deleted.");
+  expect(await listingRow(draftId)).toBeNull();
+  await expect(page.getByRole("link", { name: "Draft to delete" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Live listing to keep" })).toBeVisible();
+});
+
+test("a live listing can be changed but has to stay complete", async ({ page }) => {
+  const employer = await verifiedEmployer("listing-live-edit");
+  const listingId = await publishListing(employer);
+  const before = await listingRow(listingId);
+  await signIn(page, employer.email);
+  await page.goto(`/employer/listings/${listingId}`);
+  await page.getByRole("link", { name: "Change listing" }).click();
+  await expect(page.getByText("This listing is live")).toBeVisible();
+
+  // Taking out what a live listing needs is refused, with each problem beside its field.
+  await page.getByLabel("Description").fill("Too short to publish.");
+  await page.getByLabel("Route").selectOption("");
+  await page.getByLabel("Postcode").fill("");
+  await page.getByLabel("Start date").fill("");
+  await page.getByLabel("End date").fill("");
+  await page.getByLabel("Closing date for applications").fill(daysFromToday(-2));
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(alertSaying(page, "There is a problem")).toBeVisible();
+  await expect(page.getByText("A live listing needs a description of at least 50 characters")).toBeVisible();
+  await expect(page.getByText("A live listing needs a route")).toBeVisible();
+  await expect(page.getByText("A live listing needs a postcode")).toBeVisible();
+  await expect(page.getByText("A live listing needs a start date")).toBeVisible();
+  await expect(page.getByText("Enter a closing date that has not passed, or leave it empty")).toBeVisible();
+  await expect(page.getByLabel("Description")).toHaveValue("Too short to publish.");
+  expect(await listingRow(listingId)).toEqual(before);
+
+  // Dates have to make sense whatever the status.
+  await page.goto(`/employer/listings/${listingId}/edit`);
+  await page.getByLabel("Start date").fill(daysFromToday(30));
+  await page.getByLabel("End date").fill(daysFromToday(10));
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Enter an end date that is the same as or after the start date")).toBeVisible();
+  expect(await listingRow(listingId)).toEqual(before);
+
+  // A real change is saved, and the listing stays live.
+  await page.getByLabel("End date").fill(daysFromToday(100));
+  await page.getByLabel("Title").fill("Maintenance engineering placement");
+  await page.getByLabel("Number of places").fill("3");
+  await page.getByLabel("Closing date for applications").fill("");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("status")).toContainText("Your changes have been saved.");
+  await expect(page.getByRole("heading", { name: "Maintenance engineering placement", level: 1 })).toBeVisible();
+  await expect(page.getByText("No closing date")).toBeVisible();
+  expect(await listingRow(listingId)).toMatchObject({
+    status: "live",
+    title: "Maintenance engineering placement",
+    places: 3,
+    start_date: daysFromToday(30),
+    end_date: daysFromToday(100),
+    closing_date: null,
+    published_at: before?.published_at,
+  });
+});
+
+test("the database has the last word on publishing, and its answer is shown", async ({ page }) => {
+  const employer = await verifiedEmployer("listing-refused");
+  const listingId = await createListing(employer);
+  await signIn(page, employer.email);
+
+  // The page was opened while the draft was complete. In another window the description is
+  // then emptied, so this page's "Publish" is out of date.
+  await page.goto(`/employer/listings/${listingId}`);
+  await expect(page.getByRole("button", { name: "Publish listing" })).toBeVisible();
+  const client = await actingAs(employer);
+  const emptied = await client.from("listings").update({ description: "" }).eq("id", listingId).select("id");
+  expect(emptied.data).toHaveLength(1);
+  await page.getByRole("button", { name: "Publish listing" }).click();
+  await expect(alertSaying(page, "Add a description of at least 50 characters before publishing.")).toBeVisible();
+  expect(await listingRow(listingId)).toMatchObject({ status: "draft" });
+
+  // The same when T-Placement suspends the organisation while the page is open.
+  const restored = await client
+    .from("listings")
+    .update({ description: "Work alongside our engineers on wiring, testing and fault finding, with a named supervisor." })
+    .eq("id", listingId)
+    .select("id");
+  expect(restored.data).toHaveLength(1);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Publish listing" })).toBeVisible();
+  await setOrganisationStatus(await sharedAdmin(), employer.organisationId, "suspended", "Insurance has run out.");
+  await page.getByRole("button", { name: "Publish listing" }).click();
+  await expect(alertSaying(page, "Listings can only go live once your organisation is verified.")).toBeVisible();
+  expect(await listingRow(listingId)).toMatchObject({ status: "draft" });
+
+  // Once the page is loaded again it says why, and no longer offers to publish.
+  await page.reload();
+  await expect(page.getByRole("listitem").filter({ hasText: "To do" })).toHaveText([
+    /Your organisation is verified.*Your organisation is suspended\./,
+  ]);
+  await expect(page.getByRole("button", { name: "Publish listing" })).toHaveCount(0);
+});
+
+test("a listing closes by itself when its last place is taken, and says so", async ({ page }) => {
+  const employer = await verifiedEmployer("listing-filled");
+  const college = await createCollege("listing-filled");
+  const listingId = await publishListing(employer, { places: 2 });
+  const first = await createStudent(college, "Alex Student");
+  const second = await createStudent(college, "Billie Student");
+  await placeStudent({ employer, college, student: first, listingId, start: false });
+  expect(await listingRow(listingId)).toMatchObject({ status: "live" });
+
+  await signIn(page, employer.email);
+  await page.goto(`/employer/listings/${listingId}`);
+  await expect(page.getByText("Students can see this listing and apply.")).toBeVisible();
+  await expect(page.getByText("places are filled")).toHaveCount(0);
+
+  await placeStudent({ employer, college, student: second, listingId, start: false });
+  expect(await listingRow(listingId)).toMatchObject({ status: "closed" });
+  await page.reload();
+  await expect(page.getByText("All 2 places are filled.")).toBeVisible();
+  await expect(page.getByText("Nobody else can apply. A closed listing cannot be reopened or changed.")).toBeVisible();
+  await expect(page.getByText("2 applications", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "See the applications for this listing" })).toHaveAttribute(
+    "href",
+    `/employer/applications?status=all&listing=${listingId}`,
+  );
 });

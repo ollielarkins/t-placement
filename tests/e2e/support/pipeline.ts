@@ -83,3 +83,10 @@ export async function expectSentToSignIn(page: Page, path: string) {
 }
 
 export const alertSaying = (page: Page, text: string | RegExp) => page.getByRole("alert").filter({ hasText: text });
+
+// A date from the database (2027-01-18) as the site writes it: "18 January 2027".
+export function longDate(isoDate: string): string {
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(
+    new Date(`${isoDate}T00:00:00Z`),
+  );
+}
