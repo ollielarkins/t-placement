@@ -1,7 +1,7 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { siteOrigin, supabaseKey, supabaseUrl } from "@/lib/env";
-import { sessionCookieOptions } from "@/lib/supabase/cookies";
+import { isSessionCookie, isSignedOutSession, sessionCookieOptions, SIGNED_OUT_COOKIE } from "@/lib/supabase/cookies";
 
 // Runs before every page, form post and API call. It does four things:
 //
@@ -126,6 +126,18 @@ export async function proxy(request: NextRequest) {
     });
     const { data } = await supabase.auth.getClaims();
     signedIn = Boolean(data?.claims?.sub);
+
+    // A session that was signed out can have its cookie put back by a page that was still
+    // loading at that moment. Refuse it and remove the cookie again
+    // (see src/lib/supabase/cookies.ts).
+    if (signedIn && isSignedOutSession(data?.claims, request.cookies.get(SIGNED_OUT_COOKIE)?.value)) {
+      signedIn = false;
+      for (const { name } of request.cookies.getAll().filter((cookie) => isSessionCookie(cookie.name))) {
+        request.cookies.delete(name);
+        pendingCookies.push({ name, value: "", options: { ...sessionCookieOptions(), maxAge: 0 } });
+      }
+      cookiesChanged = true;
+    }
     if (cookiesChanged) requestHeaders.set("cookie", request.cookies.toString());
   }
 

@@ -167,3 +167,36 @@ test("signing out works even when the access token has run out", async ({ page, 
   await page.goto("/employer");
   await expect(page).toHaveURL("/sign-in?next=%2Femployer");
 });
+
+test("a signed-out session stays signed out even if its cookie comes back", async ({ page, context }) => {
+  const employer = await createEmployer("signout-race");
+  await signIn(page, employer.email);
+  const sessionCookie = (await context.cookies()).find((cookie) => cookie.name === "tp-session")!;
+
+  // A second tab, left open on a form.
+  const otherTab = await context.newPage();
+  await otherTab.goto("/account");
+  await expect(otherTab.getByLabel("Full name")).toHaveValue("Sam Tester");
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL("/sign-in?notice=signed-out");
+
+  // A page that was still loading when "Sign out" was pressed can hand the browser the old
+  // session cookie again. The sign-in token inside it is genuine and has not run out, so
+  // only our own record of the sign-out can refuse it.
+  await context.addCookies([sessionCookie]);
+  await page.goto("/employer");
+  await expect(page).toHaveURL("/sign-in?next=%2Femployer");
+  expect(await currentRefreshToken(context)).toBeNull();
+
+  // The same for a form sent from the tab that was left open.
+  await context.addCookies([sessionCookie]);
+  await otherTab.getByLabel("Full name").fill("Changed After Signing Out");
+  await otherTab.getByRole("button", { name: "Save name" }).click();
+  await expect(otherTab).toHaveURL(/\/sign-in/);
+
+  // Signing in again is a new session and works as usual. The name was not changed.
+  await signIn(page, employer.email);
+  await page.goto("/account");
+  await expect(page.getByLabel("Full name")).toHaveValue("Sam Tester");
+});

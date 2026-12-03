@@ -1,9 +1,11 @@
 import "server-only";
 import type { Route } from "next";
+import { cookies } from "next/headers";
 import { forbidden, redirect } from "next/navigation";
 import { cache } from "react";
 import { DataError, rowOf, rowsOf } from "@/lib/errors";
 import type { Database } from "@/lib/supabase/database.types";
+import { isSignedOutSession, SIGNED_OUT_COOKIE } from "@/lib/supabase/cookies";
 import { createClient } from "@/lib/supabase/server";
 
 // Who is asking, and what they belong to. Every page and every Server Action starts with
@@ -35,6 +37,9 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   const supabase = await getClient();
   const { data, error } = await supabase.auth.getClaims();
   if (error || !data?.claims?.sub) return null;
+  // A session that has been signed out stays signed out (see src/lib/supabase/cookies.ts).
+  const signedOut = (await cookies()).get(SIGNED_OUT_COOKIE)?.value;
+  if (isSignedOutSession(data.claims, signedOut)) return null;
   const email = typeof data.claims.email === "string" ? data.claims.email : "";
   return { id: data.claims.sub, email };
 });

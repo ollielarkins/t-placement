@@ -1,6 +1,7 @@
 "use server";
 
 import type { Route } from "next";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { z } from "zod";
@@ -8,6 +9,7 @@ import { getMembership, getProfile, homeFor, requireUser } from "@/lib/auth/sess
 import { authMessage, userMessage } from "@/lib/errors";
 import { formError, parseForm, type FormState } from "@/lib/forms";
 import { safeNextPath } from "@/lib/safe-next";
+import { isSessionCookie, SIGNED_OUT_COOKIE, signedOutCookieOptions } from "@/lib/supabase/cookies";
 import { createClient } from "@/lib/supabase/server";
 import { emailField, fullNameField, newPasswordField } from "@/lib/validation";
 
@@ -155,8 +157,23 @@ export async function saveNewPassword(_state: FormState, formData: FormData): Pr
   redirect(`${homeFor(profile?.role ?? null, Boolean(membership))}?notice=password-saved`);
 }
 
+// Signs out this browser only (other devices stay signed in).
 export async function signOut(): Promise<void> {
   const supabase = await createClient();
-  await supabase.auth.signOut({ scope: "local" });
+  const { data } = await supabase.auth.getClaims();
+  const sessionId = typeof data?.claims?.session_id === "string" ? data.claims.session_id : null;
+
+  const { error } = await supabase.auth.signOut({ scope: "local" });
+  if (error) console.error("Sign-out could not reach the sign-in service", { code: error.code, message: error.message });
+
+  // Whatever the sign-in service said, this browser is signed out: the cookie goes, and the
+  // session is noted as ended so that it is refused if its cookie ever comes back
+  // (see src/lib/supabase/cookies.ts).
+  const cookieStore = await cookies();
+  for (const { name } of cookieStore.getAll().filter((cookie) => isSessionCookie(cookie.name))) {
+    cookieStore.delete(name);
+  }
+  if (sessionId) cookieStore.set(SIGNED_OUT_COOKIE, sessionId, signedOutCookieOptions());
+
   redirect("/sign-in?notice=signed-out");
 }
