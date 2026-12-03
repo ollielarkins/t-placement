@@ -119,7 +119,10 @@ export function Details({ rows }: { rows: ReadonlyArray<readonly [label: string,
 
 export function Table({ caption, head, children }: { caption: string; head: string[]; children: ReactNode }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-line bg-white">
+    // "relative" keeps text that is only for screen readers (sr-only) inside this box. On a
+    // narrow screen the table scrolls sideways in here; without it, hidden text in a column
+    // that is off to the right made the whole page scroll sideways too.
+    <div className="relative overflow-x-auto rounded-lg border border-line bg-white">
       <table className="w-full text-left text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead className="border-b border-line bg-offwhite text-navy">

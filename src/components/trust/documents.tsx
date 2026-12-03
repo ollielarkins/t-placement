@@ -50,15 +50,17 @@ export function DocumentTable({ caption, documents, today, showKind = false, sho
       {documents.map((document) => (
         <tr key={document.id}>
           {showKind ? <Td>{DOCUMENT_KINDS[document.kind]}</Td> : null}
-          <Td>
-            <span className="block break-all">{document.file_name}</span>
+          {/* Wide enough for most names on one line. A long one breaks at a hyphen or a
+              space where it can, and anywhere at all only when it has to. */}
+          <Td className="min-w-52">
+            <span className="block wrap-anywhere">{document.file_name}</span>
             <DownloadLink document={document} />
           </Td>
           <Td>{formatDate(londonDate(document.created_at))}</Td>
           {showExpiry ? (
             <Td>{document.expires_on ? formatDate(document.expires_on) : document.kind === "insurance" ? "Not given" : null}</Td>
           ) : null}
-          <Td>
+          <Td className="whitespace-nowrap">
             <DocumentStatus document={document} today={today} />
           </Td>
           {action ? <Td>{action(document)}</Td> : null}

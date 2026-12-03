@@ -93,7 +93,9 @@ export default async function AdminEmployerPage({ params, searchParams }: PagePr
                 ["Registered charity number", employer?.charity_number],
                 ["Address", address],
                 ["Region", organisation.region ? REGIONS[organisation.region] : null],
-                ["Website", organisation.website],
+                // Shown as text, never as a link: nobody should follow an address an unchecked
+                // employer typed in by pressing it on this page.
+                ["Website", organisation.website ? <LongText key="website">{organisation.website}</LongText> : null],
                 ["What it does", employer?.sector],
                 ["Size", sizeBand ? SIZE_BAND_LABELS[sizeBand] : null],
               ]}
@@ -110,7 +112,10 @@ export default async function AdminEmployerPage({ params, searchParams }: PagePr
             <Details
               rows={[
                 ["Name", employer?.safeguarding_lead_name],
-                ["Email address", employer?.safeguarding_lead_email],
+                [
+                  "Email address",
+                  employer?.safeguarding_lead_email ? <LongText key="email">{employer.safeguarding_lead_email}</LongText> : null,
+                ],
                 ["Phone number", employer?.safeguarding_lead_phone],
               ]}
             />
@@ -127,7 +132,7 @@ export default async function AdminEmployerPage({ params, searchParams }: PagePr
                 {members.map((member) => (
                   <tr key={member.user_id}>
                     <Td>{member.full_name || <span className="text-muted">No name given</span>}</Td>
-                    <Td className="break-all">{member.email}</Td>
+                    <Td className="min-w-52 wrap-anywhere">{member.email}</Td>
                     <Td>{MEMBERSHIP_ROLES[member.role]}</Td>
                     <Td>{formatDate(londonDate(member.joined_at))}</Td>
                   </tr>
@@ -175,4 +180,10 @@ export default async function AdminEmployerPage({ params, searchParams }: PagePr
       </div>
     </>
   );
+}
+
+// A value with no spaces in it (a web address, an email address). It may break anywhere,
+// so that a long one cannot push the page wider than a narrow screen.
+function LongText({ children }: { children: string }) {
+  return <span className="wrap-anywhere">{children}</span>;
 }

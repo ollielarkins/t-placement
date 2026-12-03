@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { createAccount, createEmployer, signIn } from "./support/people";
 import {
   alertSaying,
@@ -613,4 +613,35 @@ test("a document can only be checked once, and insurance only with a date that h
   await expect(page.getByRole("button", { name: "Mark as checked" })).toHaveCount(0);
   // The date the first admin confirmed is the one that stands.
   expect((await documentsOf(employer.organisationId))[0]?.expires_on).toBe(daysFromToday(300));
+});
+
+// How far the page is wider than the screen. Anything above nothing means it scrolls sideways.
+const sidewaysScroll = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+test("on a phone, a table of documents scrolls inside its own box and the page stays put", async ({ page, browser }) => {
+  const name = uniqueName("Narrow Screen");
+  const fileName = "employers-liability-insurance-certificate-2027.pdf";
+  const employer = await createEmployer("narrow", name);
+  await setSafeguardingLead(employer);
+  await addDocument(employer, "insurance", { fileName });
+  await addDocument(employer, "risk_assessment");
+
+  // The admin's page. The last column of the table holds a link with words in it that
+  // only a screen reader reads; those words once made the whole page scroll sideways.
+  const adminPage = await signedInAs(browser, await createPlatformAdmin());
+  await adminPage.setViewportSize({ width: 360, height: 740 });
+  await adminPage.goto(`/admin/employers/${employer.organisationId}`);
+  await expect(adminPage.getByRole("heading", { name, level: 1 })).toBeVisible();
+  await expect(adminPage.getByRole("link", { name: `Check this document ${fileName}` })).toBeAttached();
+  expect(await sidewaysScroll(adminPage)).toBe(0);
+  await adminPage.context().close();
+
+  // The employer's own page, with its links to delete.
+  await signIn(page, employer.email);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(CHECKS);
+  await expect(page.getByRole("heading", { name: "Checks and documents", level: 1 })).toBeVisible();
+  await expect(page.getByRole("link", { name: `Delete ${fileName}` })).toBeAttached();
+  expect(await sidewaysScroll(page)).toBe(0);
 });
