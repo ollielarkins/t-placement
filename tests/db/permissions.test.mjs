@@ -41,6 +41,7 @@ test('the functions the app can call are exactly these, for signed-in users only
     'log_self_found_placement(p_role_title text, p_start_date date, p_end_date date, p_employer_id uuid, p_employer_name text, p_employer_contact text, p_employer_email text, p_hours_target integer)',
     'my_invitations()',
     'national_placement_stats()',
+    'organisation_members(p_organisation_id uuid)',
     'resubmit_organisation(p_organisation_id uuid)',
     'review_hours(p_hours_log_id uuid, p_confirm boolean, p_note text)',
     'set_application_status(p_application_id uuid, p_status application_status, p_reason text)',

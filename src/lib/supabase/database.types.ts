@@ -547,6 +547,11 @@ isOneToOne: false
               "applications": number,"live_listings": number,"placements_complete": number,"placements_running": number,"places_available": number,"region": Database["public"]['Enums']["region"],"route_id": number,"route_name": string,"students_seeking": number
             }[]
                            },
+"organisation_members":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "email": string,"full_name": string,"joined_at": string,"role": Database["public"]['Enums']["membership_role"],"user_id": string
+            }[]
+                           },
 "resubmit_organisation":
 { Args: { "p_organisation_id": string }; Returns: undefined
                            },
