@@ -49,6 +49,7 @@ test('the functions the app can call are exactly these, for signed-in users only
     'set_membership_role(p_organisation_id uuid, p_user_id uuid, p_role membership_role)',
     'set_placement_status(p_placement_id uuid, p_status placement_status, p_reason text)',
     'set_student_college_link(p_student_id uuid, p_status college_link_status)',
+    'thread_participants(p_thread_id uuid)',
     'withdraw_application(p_application_id uuid)',
   ].sort());
   for (const f of callable) {

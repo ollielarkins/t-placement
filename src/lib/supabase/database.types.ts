@@ -573,6 +573,11 @@ isOneToOne: false
 "set_student_college_link":
 { Args: { "p_status": Database["public"]['Enums']["college_link_status"],"p_student_id": string }; Returns: undefined
                            },
+"thread_participants":
+{ Args: { "p_thread_id": string }; Returns: {
+              "full_name": string,"side": string,"user_id": string
+            }[]
+                           },
 "withdraw_application":
 { Args: { "p_application_id": string }; Returns: undefined
                            }
