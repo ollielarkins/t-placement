@@ -142,6 +142,10 @@ export async function queryHours(_state: FormState, formData: FormData): Promise
   if (stored.error) return formError(userMessage(stored.error), formData);
   if (!stored.data) return formError(NO_SUCH_HOURS, formData);
   if (stored.data.status === "confirmed") return formError(ALREADY_CONFIRMED, formData);
+  // A second query would replace the note the student has already been sent.
+  if (stored.data.status === "queried") {
+    return formError("These hours have already been queried. Go back to the placement to see what was asked.", formData);
+  }
   if (!sameHours(entry.hours, stored.data.hours)) {
     return formError("The student changed these hours after you opened this page. Go back to the placement and check them.", formData);
   }

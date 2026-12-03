@@ -4,7 +4,8 @@ import { DataError, rowOf, rowsOf } from "@/lib/errors";
 import { isUuid } from "@/lib/listings/ids";
 import { everyRow } from "./every-row";
 import { CONFIRM_AT_ONCE } from "./form";
-import { NO_HOURS, totalHours, type HoursStatus, type HoursTotals, type TimeWindow } from "./words";
+import { HOURS_CONFIRMED, HOURS_SOME_CHANGED, HOURS_SOME_FAILED, hoursNotice, type HoursNotice } from "./notices";
+import { confirmedWindow, NO_HOURS, totalHours, type HoursStatus, type HoursTotals, type TimeWindow } from "./words";
 
 // Reading the hours a student has logged against a placement.
 //
@@ -138,4 +139,27 @@ export async function hoursConfirmedIn(
     "Reading the hours just confirmed",
   );
   return rows.length > CONFIRM_AT_ONCE ? null : rows;
+}
+
+type Param = string | string[] | undefined;
+
+// What the hours part of the placement page says straight after hours were confirmed or
+// queried. The address says which message (?notice=…) and, for hours that were confirmed,
+// when (?since=…&until=…). Which days they were is then read from the database, so the
+// page names what was really confirmed and not what an address claims.
+export async function getHoursOutcome(
+  placementId: string,
+  reviewerId: string,
+  query: { notice?: Param; since?: Param; until?: Param },
+): Promise<HoursNotice | null> {
+  const namesDays =
+    query.notice === HOURS_CONFIRMED || query.notice === HOURS_SOME_CHANGED || query.notice === HOURS_SOME_FAILED;
+  if (!namesDays) return hoursNotice(query.notice, null);
+
+  const window = confirmedWindow(query.since, query.until);
+  const confirmed = window ? await hoursConfirmedIn(placementId, reviewerId, window) : null;
+  // The address gives a time when this person confirmed nothing on this placement. It has
+  // been changed by hand or belongs to another placement, so the page says nothing.
+  if (confirmed && confirmed.length === 0) return null;
+  return hoursNotice(query.notice, confirmed);
 }

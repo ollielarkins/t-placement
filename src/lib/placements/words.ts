@@ -99,6 +99,12 @@ export function completeBlocker(target: number, confirmed: number): string | nul
   return `${more} to be confirmed before this placement can be marked as complete.`;
 }
 
+// What the button that confirms every listed day at once says. When the page lists only some
+// of the days that are waiting, it says "these" and not "all".
+export function confirmAllLabel(listedDays: number, listedHours: number, waitingDays: number): string {
+  return `Confirm ${waitingDays > listedDays ? "these" : "all"} ${listedDays} days (${hoursCount(listedHours)})`;
+}
+
 // What the hours part of the page says when the student has logged nothing.
 export function noHoursYet(status: PlacementStatus): string {
   switch (status) {
@@ -157,6 +163,30 @@ export function confirmedWindow(since: string | string[] | undefined, until: str
   const window = { since: Number(since), until: Number(until) };
   if (window.until < window.since || window.until - window.since > LONGEST_CONFIRMING_MS) return null;
   return window;
+}
+
+// ---------------------------------------------------------------------------
+// Concerns
+// ---------------------------------------------------------------------------
+
+// Said wherever a concern can be raised, and whenever a report could not be sent.
+export const CALL_999 = "If someone is in immediate danger, call 999.";
+
+// Who is told about a concern, said before it is sent. The database tells T-Placement and,
+// only while the college has confirmed that the student is theirs, the staff of the
+// student's college. `college` is the college's name once it has confirmed the student,
+// and null until then.
+export function whoIsToldOfReport(college: string | null): string {
+  return college
+    ? `Your report goes to T-Placement and to the student's college, ${college}.`
+    : "Your report goes to T-Placement. The student's college will not be told, because it has not confirmed this student yet.";
+}
+
+// The same, said once the report has been sent: who else can read it.
+export function whoCanReadReport(college: string | null): string {
+  return college
+    ? `The student's college, ${college}, can read it too.`
+    : "The student's college cannot read it, because it has not confirmed this student yet.";
 }
 
 // ---------------------------------------------------------------------------
