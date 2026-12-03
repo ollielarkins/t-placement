@@ -245,3 +245,54 @@ export async function verifyEmployer(employerAdmin, org, admin) {
   await setOrganisationStatus(admin, org, 'verified');
   return documents;
 }
+
+// An employer that T-Placement has verified: { user, org }.
+export async function makeVerifiedEmployer(email, name, admin) {
+  const employer = await makeEmployer(email, name);
+  await verifyEmployer(employer.user, employer.org, admin);
+  return employer;
+}
+
+// ---------------------------------------------------------------------------
+// Listings, applications and placements
+// ---------------------------------------------------------------------------
+
+// A new listing saved the way the app does it: always a draft. Returns its id.
+export async function makeListing(userId, employer, overrides = {}) {
+  const listing = {
+    employer_id: employer,
+    title: 'Electrical engineering placement',
+    description: 'Work alongside our maintenance engineers on panel wiring, testing and fault finding across the site.',
+    route_id: 9, postcode: 'MK42 9AA', region: 'east_of_england', places: 1, hours_total: 315,
+    start_date: daysFromToday(-30), end_date: daysFromToday(90), closing_date: daysFromToday(14),
+    ...overrides,
+  };
+  const columns = Object.keys(listing);
+  const [row] = await rows(userId,
+    `insert into public.listings (${columns.join(', ')}) values (${columns.map((_, i) => `$${i + 1}`).join(', ')}) returning id`,
+    Object.values(listing));
+  return row.id;
+}
+
+export const setListingStatus = (userId, listing, status) =>
+  rpc(userId, 'set_listing_status', { p_listing_id: listing, p_status: status });
+
+export async function makeLiveListing(userId, employer, overrides) {
+  const listing = await makeListing(userId, employer, overrides);
+  await setListingStatus(userId, listing, 'live');
+  return listing;
+}
+
+export const listingStatus = async (listing) =>
+  (await ownerRows('select status from public.listings where id = $1', [listing]))[0]?.status;
+
+// The student applies, the employer offers, the student accepts. Returns { application, placement }.
+export async function placeStudent(student, employerUser, listing) {
+  const application = await rpc(student, 'apply_to_listing', { p_listing_id: listing });
+  await rpc(employerUser, 'set_application_status', { p_application_id: application, p_status: 'offered' });
+  const placement = await rpc(student, 'accept_offer', { p_application_id: application });
+  return { application, placement };
+}
+
+export const threadOf = async (column, value) =>
+  (await ownerRows(`select id from public.message_threads where ${column} = $1`, [value]))[0].id;
