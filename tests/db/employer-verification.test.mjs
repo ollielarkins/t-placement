@@ -221,6 +221,19 @@ test('a number changed at the very moment of verification does not slip through'
   const [employer] = await ownerRows('select companies_house_number from public.employers where organisation_id = $1', [org]);
   assert.equal(employer.companies_house_number, null);
 
+  // The same for the name: a rename that arrives while verification is going through waits
+  // for it and is then refused.
+  const renamed = await makeEmployer('verify-race-3@example.test', 'Verify Race Three Ltd');
+  await makeVerifiable(renamed.user, renamed.org, id.admin);
+  const rename = await overlap(
+    { user: id.admin, ...call('admin_set_organisation_status', { p_organisation_id: renamed.org, p_status: 'verified' }) },
+    { user: renamed.user, text: "update public.organisations set name = 'Somebody Else Ltd' where id = $1", params: [renamed.org] },
+  );
+  assert.equal(rename.error?.code, 'P0001');
+  assert.match(rename.error.message, /name cannot be changed once it has been checked/);
+  const [after] = await ownerRows('select name, status from public.organisations where id = $1', [renamed.org]);
+  assert.deepEqual(after, { name: 'Verify Race Three Ltd', status: 'verified' });
+
   // The other way round: the employer empties its safeguarding lead first, so verification
   // sees that and refuses.
   const other = await makeEmployer('verify-race-2@example.test', 'Verify Race Two Ltd');
