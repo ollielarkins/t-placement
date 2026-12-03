@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Writes the local settings files from the local Supabase stack, so nobody has to copy keys
 # around by hand:
-#   .env.local  for `npm run dev` and `npm run start`      (site at http://localhost:3000)
+#   .env.local  for `npm run dev` and `npm run start`      (site at http://localhost:3000,
+#               or another port if you set SITE_PORT)
 #   .dev.vars   for the Cloudflare preview, `cf:preview`   (site at http://localhost:8787)
 # Run `npx supabase start` first. Files that already exist are left alone unless you pass --force.
 set -euo pipefail
@@ -27,5 +28,5 @@ write() {
   echo "Wrote $file"
 }
 
-write .env.local http://localhost:3000
+write .env.local "http://localhost:${SITE_PORT:-3000}"
 write .dev.vars http://localhost:8787

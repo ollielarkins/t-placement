@@ -14,7 +14,10 @@ export const EMPLOYER_NAV: NavItem[] = [
   { href: "/employer/organisation", label: "Organisation" },
 ];
 
-export const ADMIN_NAV: NavItem[] = [{ href: "/admin", label: "Employer checks" }];
+export const ADMIN_NAV: NavItem[] = [
+  { href: "/admin", label: "Employer checks", exact: true },
+  { href: "/admin/concerns", label: "Concerns" },
+];
 
 // Someone with no organisation yet, and the roles whose screens are not built, get no menu.
 export function navFor(role: UserRole | null, hasEmployerOrganisation: boolean): NavItem[] {
