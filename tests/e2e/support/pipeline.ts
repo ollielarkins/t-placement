@@ -1,7 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
-import type { Account, Employer } from "./people";
+import { createAccountAt, type Account, type Employer } from "./people";
 import { adminClient } from "./stack";
-import { createPlatformAdmin, createVerifiedEmployer } from "./world";
+import { actingAs, createPlatformAdmin, createVerifiedEmployer, type College, type Student } from "./world";
 
 // Helpers for the tests of listings, applications, placements and messages.
 
@@ -16,6 +17,25 @@ export function sharedAdmin(): Promise<Account> {
 // An employer T-Placement has verified, so it can publish listings.
 export async function verifiedEmployer(label: string, organisationName = "Test Engineering Ltd"): Promise<Employer> {
   return createVerifiedEmployer(label, organisationName, await sharedAdmin());
+}
+
+// A student who has finished signing up but whose college has not confirmed them yet: their
+// address is not at the college's own domain, so the link waits for the college's staff.
+export async function unconfirmedStudent(college: College, fullName = "Casey Unconfirmed"): Promise<Student> {
+  const account = await createAccountAt(`student-${randomUUID().slice(0, 8)}@example.test`, fullName);
+  const client = await actingAs(account);
+  const { data, error } = await client.rpc("complete_student_onboarding", {
+    p_full_name: fullName,
+    p_date_of_birth: "2009-05-01",
+    p_college_id: college.id,
+    p_route_id: 7,
+    p_t_level_subject: "Digital software development",
+    p_year_of_study: 1,
+    p_postcode: "MK40 1AA",
+  });
+  if (error) throw new Error(`The student could not finish signing up: ${error.message}`);
+  if (data !== "pending") throw new Error(`The student's college link is ${String(data)}, not pending`);
+  return { ...account, collegeId: college.id };
 }
 
 type Row = Record<string, unknown>;
@@ -59,6 +79,24 @@ export async function notificationsFor(userId: string, kind: string): Promise<{ 
   const rows = data as { read_at: string | null }[];
   return { total: rows.length, unread: rows.filter((row) => row.read_at === null).length };
 }
+
+// How many unread notifications a person has: the number beside "Notifications" in the header.
+export async function unreadCount(userId: string): Promise<number> {
+  const { count, error } = await adminClient()
+    .from("notifications")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .is("read_at", null);
+  if (error) throw new Error(`Could not count the notifications: ${error.message}`);
+  return count ?? 0;
+}
+
+// The "Notifications" link in the header, which carries the unread count.
+export const notificationsLink = (page: Page) => page.getByRole("banner").getByRole("link", { name: /^Notifications/ });
+
+// A card on a page, found by its heading.
+export const cardCalled = (page: Page, heading: string | RegExp) =>
+  page.locator("section").filter({ has: page.getByRole("heading", { name: heading }) });
 
 // The page people get for an address that does not exist, or that is not theirs to see.
 export async function expectPageNotFound(page: Page) {
