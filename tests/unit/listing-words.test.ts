@@ -10,7 +10,15 @@ import {
   withQuery,
 } from "@/lib/listings/links";
 import { pageOf } from "@/lib/listings/paging";
-import { addressLine, applicationsCount, dateRange, placesCount, placesFilled, placesSummary } from "@/lib/listings/words";
+import {
+  addressLine,
+  applicationsCount,
+  dateRange,
+  placesCount,
+  placesFilled,
+  placesSummary,
+  tooFewPlaces,
+} from "@/lib/listings/words";
 
 describe("wording about listings", () => {
   it("writes the dates a placement runs between", () => {
@@ -41,6 +49,11 @@ describe("wording about listings", () => {
     expect(placesFilled(1, 1)).toBe("The only place is filled.");
     expect(placesFilled(2, 1)).toBeNull();
     expect(placesFilled(1, 0)).toBeNull();
+  });
+
+  it("says why the number of places cannot go below the places already taken", () => {
+    expect(tooFewPlaces(1)).toBe("1 student has already accepted a place. Enter 1 or more.");
+    expect(tooFewPlaces(2)).toBe("2 students have already accepted a place. Enter 2 or more.");
   });
 
   it("sums up where the places stand before an offer is made", () => {

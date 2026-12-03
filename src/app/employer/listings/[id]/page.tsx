@@ -24,11 +24,14 @@ export async function generateMetadata({ params }: PageProps<"/employer/listings
 }
 
 // What each status means for students, in a sentence.
-function statusMeaning(listing: Listing, today: string): string {
+function statusMeaning(listing: Listing, today: string, organisationVerified: boolean): string {
   switch (listing.status) {
     case "draft":
       return "This is a draft. Students cannot see it yet.";
     case "live":
+      // A listing can be left live while its organisation is waiting to be verified again.
+      // Students only ever see the listings of verified employers.
+      if (!organisationVerified) return "This listing is live, but students cannot see it until your organisation is verified.";
       return listing.closing_date && listing.closing_date < today
         ? "Students can see this listing, but the closing date has passed so they can no longer apply."
         : "Students can see this listing and apply.";
@@ -66,8 +69,22 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
             <p className="mt-3">
               <StatusBadge status={listing.status} labels={LISTING_STATUS} />
             </p>
-            <p className="mt-3 text-sm">{statusMeaning(listing, today)}</p>
-            {listing.status === "closed" && filled ? <p className="mt-2 text-sm font-semibold text-navy">{filled}</p> : null}
+            <p className="mt-3 text-sm">{statusMeaning(listing, today, organisation.status === "verified")}</p>
+            {listing.status === "live" && organisation.status !== "verified" ? (
+              <p className="mt-2 text-sm">
+                <TextLink href="/employer/organisation/verification">See what we need from you</TextLink>
+              </p>
+            ) : null}
+            {filled && listing.status !== "draft" ? (
+              <p className="mt-2 text-sm">
+                <span className="font-semibold text-navy">{filled}</span>
+                {/* Only reached by lowering the number of places to those already taken:
+                    the listing does not close by itself then. */}
+                {listing.status === "live" && organisation.status === "verified"
+                  ? " Students can still apply until you pause or close the listing."
+                  : null}
+              </p>
+            ) : null}
             {listing.published_at ? (
               <p className="mt-2 text-sm text-muted">First published on {formatDateTime(listing.published_at)}.</p>
             ) : null}

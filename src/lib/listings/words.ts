@@ -35,6 +35,13 @@ export function placesFilled(places: number, accepted: number): string | null {
   return places === 1 ? "The only place is filled." : `All ${places} places are filled.`;
 }
 
+// Why the number of places cannot be made smaller than this: students already hold them.
+export function tooFewPlaces(accepted: number): string {
+  return accepted === 1
+    ? "1 student has already accepted a place. Enter 1 or more."
+    : `${accepted} students have already accepted a place. Enter ${accepted} or more.`;
+}
+
 // Where the places on a listing stand, for the pages where an offer is made or weighed up:
 // how many are taken, and how many offers are out that could still take one.
 export function placesSummary(places: number, accepted: number, offered: number): string {

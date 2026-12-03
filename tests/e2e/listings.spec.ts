@@ -362,3 +362,54 @@ test("a listing closes by itself when its last place is taken, and says so", asy
     `/employer/applications?status=all&listing=${listingId}`,
   );
 });
+
+test("a live listing is hidden from students while its organisation is not verified, and the page says so", async ({ page }) => {
+  const employer = await verifiedEmployer("listing-unverified-live");
+  const listingId = await publishListing(employer);
+  // T-Placement puts the organisation back to "waiting to be verified". Unlike a
+  // suspension, that leaves its listings as they are.
+  await setOrganisationStatus(await sharedAdmin(), employer.organisationId, "pending");
+  expect(await listingRow(listingId)).toMatchObject({ status: "live" });
+
+  await signIn(page, employer.email);
+  await page.goto(`/employer/listings/${listingId}`);
+  await expect(page.getByText("This listing is live, but students cannot see it until your organisation is verified.")).toBeVisible();
+  await expect(page.getByText("Students can see this listing and apply.")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "See what we need from you" })).toHaveAttribute(
+    "href",
+    "/employer/organisation/verification",
+  );
+
+  // Saving it while it is live is refused by the database, and its reason is shown.
+  await page.getByRole("link", { name: "Change listing" }).click();
+  await expect(page.getByRole("heading", { name: "Change this listing" })).toBeVisible();
+  await page.getByLabel("Title").fill("Changed while not verified");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(alertSaying(page, "Listings can only be live while your organisation is verified.")).toBeVisible();
+  await expect(page.getByLabel("Title")).toHaveValue("Changed while not verified");
+  expect(await listingRow(listingId)).toMatchObject({ status: "live", title: "Electrical engineering placement" });
+});
+
+test("the number of places cannot drop below the students who have accepted one", async ({ page }) => {
+  const employer = await verifiedEmployer("listing-places");
+  const college = await createCollege("listing-places");
+  const listingId = await publishListing(employer, { places: 3 });
+  await placeStudent({ employer, college, student: await createStudent(college, "Alex Student"), listingId, start: false });
+  await placeStudent({ employer, college, student: await createStudent(college, "Billie Student"), listingId, start: false });
+  await signIn(page, employer.email);
+
+  await page.goto(`/employer/listings/${listingId}/edit`);
+  await page.getByLabel("Number of places").fill("1");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(alertSaying(page, "There is a problem")).toBeVisible();
+  await expect(page.getByText("2 students have already accepted a place. Enter 2 or more.")).toBeVisible();
+  expect(await listingRow(listingId)).toMatchObject({ places: 3, status: "live" });
+
+  // Down to the places already taken is allowed. The listing stays live, and the page
+  // says what that means.
+  await page.getByLabel("Number of places").fill("2");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("status")).toContainText("Your changes have been saved.");
+  expect(await listingRow(listingId)).toMatchObject({ places: 2, status: "live" });
+  await expect(page.getByText("All 2 places are filled. Students can still apply until you pause or close the listing.")).toBeVisible();
+});

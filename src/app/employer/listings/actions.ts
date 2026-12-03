@@ -8,6 +8,7 @@ import { listingRow, listingSchema } from "@/lib/listings/form";
 import { isUuid } from "@/lib/listings/ids";
 import { listingLink } from "@/lib/listings/links";
 import { databaseToday, liveListingErrors } from "@/lib/listings/publish";
+import { tooFewPlaces } from "@/lib/listings/words";
 import { lookupPostcode } from "@/lib/postcodes";
 import { createClient } from "@/lib/supabase/server";
 
@@ -66,11 +67,22 @@ export async function saveListing(_state: FormState, formData: FormData): Promis
   if (!current.data) return formError(NOT_FOUND, formData);
   if (current.data.status === "closed") return formError("A closed listing cannot be changed.", formData);
 
-  if (current.data.status === "live") {
-    const fieldErrors = liveListingErrors(answers, current.data.closing_date, databaseToday());
-    if (Object.keys(fieldErrors).length > 0) {
-      return { message: CHECK_FIELDS, fieldErrors, values: formValues(formData) };
-    }
+  const fieldErrors =
+    current.data.status === "live" ? liveListingErrors(answers, current.data.closing_date, databaseToday()) : {};
+  // A listing that has been published may have students who accepted a place on it. The
+  // database does not mind the number of places dropping below them; the pages would then
+  // say "1 place, 2 filled", so it is refused here.
+  if (current.data.status !== "draft") {
+    const accepted = await supabase
+      .from("applications")
+      .select("id", { count: "exact", head: true })
+      .eq("listing_id", id)
+      .eq("status", "accepted");
+    if (accepted.error) return formError(userMessage(accepted.error), formData);
+    if (answers.places < (accepted.count ?? 0)) fieldErrors.places = tooFewPlaces(accepted.count ?? 0);
+  }
+  if (Object.keys(fieldErrors).length > 0) {
+    return { message: CHECK_FIELDS, fieldErrors, values: formValues(formData) };
   }
 
   // The organisation and "not closed" are part of the update itself, so a listing that was
