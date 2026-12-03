@@ -44,6 +44,24 @@ export const PLACEMENT_STATUS: Labels<Enums["placement_status"]> = {
   ended_early: { label: "Ended early", tone: "neutral" },
 };
 
+// The tabs on the list of placements. Each of the first four gathers the statuses an
+// employer thinks of together (src/lib/placements/filters.ts). The last two pick out the
+// placements that are waiting for the employer.
+export const PLACEMENT_TABS = {
+  current: "Current",
+  waiting: PLACEMENT_STATUS.awaiting_approval.label,
+  finished: "Finished",
+  "not-going-ahead": "Not going ahead",
+  "ready-to-start": PLACEMENT_STATUS.approved.label,
+  "hours-to-confirm": "Hours to confirm",
+} as const;
+
+// How a placement came about.
+export const PLACEMENT_SOURCES: Record<Enums["placement_source"], string> = {
+  platform: "Through one of your listings",
+  self_found: "Arranged by the student, not through a listing",
+};
+
 export const HOURS_STATUS: Labels<Enums["hours_status"]> = {
   submitted: { label: "To confirm", tone: "warning" },
   confirmed: { label: "Confirmed", tone: "success" },
