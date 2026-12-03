@@ -14,10 +14,19 @@ export function applicationsLink(options: { status?: ApplicationFilter; listing?
   });
 }
 
-// One application. `fragment` jumps to a part of the page, such as its messages.
-export function applicationLink(id: string, notice?: string, fragment?: string): Route {
-  const link = withQuery(`/employer/applications/${id}`, { notice });
-  return (fragment ? `${link}#${fragment}` : link) as Route;
+export type RecordLinkOptions = {
+  // The key of a message to show at the top of the page (see notices.ts).
+  notice?: string;
+  // "all" shows every message on the thread, not only the latest.
+  messages?: "all";
+  // Jumps to a part of the page, such as "messages".
+  fragment?: string;
+};
+
+// One application.
+export function applicationLink(id: string, options: RecordLinkOptions = {}): Route {
+  const link = withQuery(`/employer/applications/${id}`, { notice: options.notice, messages: options.messages });
+  return (options.fragment ? `${link}#${options.fragment}` : link) as Route;
 }
 
 export const offerLink = (id: string) => `/employer/applications/${id}/offer` as Route;

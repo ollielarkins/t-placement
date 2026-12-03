@@ -7,6 +7,7 @@ import {
   newListingValues,
   parseDate,
   parseSubjects,
+  plainNewlines,
 } from "@/lib/listings/form";
 
 const errorsFor = (answers: Record<string, string>) => {
@@ -201,6 +202,18 @@ describe("the subjects box", () => {
       "Digital support services",
     ]);
     expect(parseSubjects("")).toEqual([]);
+  });
+});
+
+describe("line breaks from a text box", () => {
+  it("counts and stores each line break as one character", () => {
+    expect(plainNewlines("one\r\ntwo\rthree\nfour")).toBe("one\ntwo\nthree\nfour");
+    expect(listingSchema.parse({ title: "Lab placement", description: "First line.\r\n\r\nSecond line." }).description).toBe(
+      "First line.\n\nSecond line.",
+    );
+    // 9,998 letters and two line breaks is 10,000 characters, not 10,002.
+    const description = `${"x".repeat(4999)}\r\n${"x".repeat(4999)}\r\n`;
+    expect(errorsFor({ title: "Lab placement", description })).toEqual({});
   });
 });
 

@@ -29,6 +29,12 @@ export function characters(value: string): number {
   return Array.from(value).length;
 }
 
+// A browser sends each line break in a text box as two characters (\r\n). People count a
+// line break as one, and so should we, so they are stored as one (\n).
+export function plainNewlines(value: string): string {
+  return value.replace(/\r\n?/g, "\n");
+}
+
 // Dates arrive as 2027-01-18 from a date picker. A browser without one shows a plain box,
 // where people type 18/01/2027, so that is accepted too. Returns the date as the database
 // writes it, or null if it is not a real date.
@@ -70,7 +76,7 @@ const title = z.string("Enter a title for the listing").superRefine((value, cont
 const description = z
   .string()
   .optional()
-  .transform((value) => value ?? "")
+  .transform((value) => plainNewlines(value ?? ""))
   .refine((value) => characters(value) <= DESCRIPTION_MAX, "Write a shorter description, 10,000 characters or fewer");
 
 // The route is one of the rows in the routes table, sent as its number.
