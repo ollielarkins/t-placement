@@ -55,8 +55,10 @@ as $$
   select exists (select 1 from public.documents d where d.storage_path = path)
 $$;
 
--- An organisation's folder holds at most 200 files (2 GB at the very most). Anyone can sign
--- up and create an organisation, so without a limit one account could fill the bucket.
+-- An organisation's folder holds about 200 files (2 GB). Anyone can sign up and create an
+-- organisation, so without a limit one account could fill the bucket. The count is taken
+-- when an upload starts, so uploads started at the same moment can overshoot it by a few;
+-- after that every upload is refused until files are deleted.
 -- To change the limit, replace this function in a new migration.
 create function private.document_folder_has_room(org uuid)
 returns boolean
@@ -216,10 +218,12 @@ begin
   if doc.checked_at is not null then
     raise exception 'This document has already been checked.' using errcode = 'P0001';
   end if;
-  if not exists (
-    select 1 from storage.objects o
-    where o.bucket_id = 'organisation-documents' and o.name = doc.storage_path
-  ) then
+  -- The share lock makes this wait for a delete of the file that is already under way, and
+  -- then see that the file has gone.
+  perform 1 from storage.objects o
+  where o.bucket_id = 'organisation-documents' and o.name = doc.storage_path
+  for share;
+  if not found then
     raise exception 'The file for this document is missing. Ask the organisation to upload it again.'
       using errcode = 'P0001';
   end if;
