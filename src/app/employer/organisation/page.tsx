@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { FlashNotice } from "@/components/flash";
 import { ButtonLink } from "@/components/ui/button";
-import { Card, CardTitle, Details, PageHeader } from "@/components/ui/display";
+import { Card, CardTitle, Details, PageHeader, StatusBadge, TextLink } from "@/components/ui/display";
 import { requireEmployer } from "@/lib/auth/session";
 import { getEmployerOrganisation } from "@/lib/employer/organisation";
 import { REGIONS, SIZE_BAND_LABELS } from "@/lib/format";
@@ -31,6 +31,21 @@ export default async function OrganisationPage({ searchParams }: PageProps<"/emp
           ) : null
         }
       />
+      <Card className="mb-6">
+        <CardTitle>Checks and documents</CardTitle>
+        <p className="mt-3">
+          <StatusBadge status={organisation.status} labels={VERIFICATION_STATUS_BADGE} />
+        </p>
+        {organisation.status === "verified" ? null : (
+          <p className="mt-3 text-sm">
+            Before students can see your listings we need a safeguarding lead, your employer&apos;s liability
+            insurance and a risk assessment.
+          </p>
+        )}
+        <p className="mt-3 text-sm">
+          <TextLink href="/employer/organisation/verification">See your checks and documents</TextLink>
+        </p>
+      </Card>
       <Card>
         <CardTitle>Details</CardTitle>
         <div className="mt-2">
