@@ -1,7 +1,8 @@
-import { expect, type Browser, type Page } from "@playwright/test";
-import { signIn, type Account } from "./people";
+import { randomUUID } from "node:crypto";
+import { expect, type Browser, type Locator, type Page } from "@playwright/test";
+import { signIn, type Account, type Employer } from "./people";
 import { adminClient } from "./stack";
-import { actingAs } from "./world";
+import { actingAs, tinyPdf } from "./world";
 
 // Helpers for the tests of checks and documents, the team pages and T-Placement's own
 // admin pages. Everything here is made up: no real files, people or organisations.
@@ -82,6 +83,52 @@ export async function removePlatformAdmin(account: Pick<Account, "id">) {
   if (error || data?.length !== 1) throw new Error(`Could not remove the admin role: ${error?.message ?? "no profile row"}`);
 }
 
+// A T-Placement admin marks a document as checked, the way the admin pages do. For
+// insurance, `expiresOn` corrects the date the employer gave.
+export async function checkDocument(admin: Pick<Account, "email" | "password">, documentId: string, expiresOn?: string) {
+  const client = await actingAs(admin);
+  const { error } = await client.rpc("admin_check_document", { p_document_id: documentId, p_expires_on: expiresOn });
+  if (error) throw new Error(`Could not mark the document as checked: ${error.message}`);
+}
+
+// Time passing. Insurance can only be uploaded and checked with a date that has not passed,
+// so a test about insurance that has run out moves the date afterwards.
+export async function setInsuranceExpiry(documentId: string, expiresOn: string) {
+  const { data, error } = await adminClient().from("documents").update({ expires_on: expiresOn }).eq("id", documentId).select("id");
+  if (error || data?.length !== 1) throw new Error(`Could not change the expiry date: ${error?.message ?? "no such document"}`);
+}
+
+// ---------------------------------------------------------------------------
+// The organisation's folder in Storage
+// ---------------------------------------------------------------------------
+
+const BUCKET = "organisation-documents";
+
+// Puts this many small files in the organisation's folder, as one of its members could
+// with their own sign-in. No document points to them. Returns their paths for emptyFolder.
+export async function fillFolder(employer: Pick<Employer, "email" | "password" | "organisationId">, count: number): Promise<string[]> {
+  const client = await actingAs(employer);
+  const paths = Array.from({ length: count }, () => `${employer.organisationId}/${randomUUID()}.pdf`);
+  for (let start = 0; start < paths.length; start += 20) {
+    const results = await Promise.all(
+      paths
+        .slice(start, start + 20)
+        .map((path) => client.storage.from(BUCKET).upload(path, tinyPdf(), { contentType: "application/pdf", upsert: false })),
+    );
+    const failed = results.find((result) => result.error);
+    if (failed?.error) throw new Error(`Could not fill the folder: ${failed.error.message}`);
+  }
+  return paths;
+}
+
+// Takes the files from fillFolder out again, so a test leaves the shared Storage as it found it.
+export async function emptyFolder(paths: string[]) {
+  for (let start = 0; start < paths.length; start += 100) {
+    const { error } = await adminClient().storage.from(BUCKET).remove(paths.slice(start, start + 100));
+    if (error) throw new Error(`Could not empty the folder: ${error.message}`);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Reading the database, to check what a page did (or did not do)
 // ---------------------------------------------------------------------------
@@ -107,9 +154,21 @@ export async function documentsOf(organisationId: string): Promise<StoredDocumen
 
 // The names of the files in an organisation's folder in Storage.
 export async function storedFilesOf(organisationId: string): Promise<string[]> {
-  const { data, error } = await adminClient().storage.from("organisation-documents").list(organisationId, { limit: 1000 });
+  return Object.keys(await storedFileTypes(organisationId));
+}
+
+// The same files with the type Storage holds for each: { "<id>.pdf": "application/pdf" }.
+export async function storedFileTypes(organisationId: string): Promise<Record<string, string>> {
+  const { data, error } = await adminClient().storage.from(BUCKET).list(organisationId, { limit: 1000 });
   if (error) throw new Error(`Could not list the files: ${error.message}`);
-  return data.map((file) => file.name);
+  return Object.fromEntries(data.map((file) => [file.name, String((file.metadata as { mimetype?: string } | null)?.mimetype)]));
+}
+
+// The notifications of one kind that a person has been sent.
+export async function notificationsFor(account: Pick<Account, "id">, kind: string): Promise<Record<string, unknown>[]> {
+  const { data, error } = await adminClient().from("notifications").select("payload").eq("user_id", account.id).eq("kind", kind);
+  if (error) throw new Error(`Could not read the notifications: ${error.message}`);
+  return data.map((row) => row.payload as Record<string, unknown>);
 }
 
 export async function organisationRow(organisationId: string) {
@@ -137,6 +196,26 @@ export async function organisationRow(organisationId: string) {
 }
 
 // ---------------------------------------------------------------------------
+// Finding things on a page
+// ---------------------------------------------------------------------------
+
+// A message box that says this. (Next.js keeps an empty alert of its own on every page,
+// so "the alert" on its own is not enough.)
+export function alertSaying(page: Page, text: string): Locator {
+  return page.getByRole("alert").filter({ hasText: text });
+}
+
+// A box on the page, found by its heading: "Where things stand", for example.
+export function cardTitled(page: Page, title: string): Locator {
+  return page.locator("section").filter({ has: page.getByRole("heading", { name: title }) });
+}
+
+// One numbered step of the checks list, found by its title.
+export function checkStep(page: Page, title: string): Locator {
+  return page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: title }) });
+}
+
+// ---------------------------------------------------------------------------
 // What a refusal looks like
 // ---------------------------------------------------------------------------
 
@@ -146,6 +225,11 @@ export async function expectPageNotFound(page: Page) {
 
 export async function expectNoAccess(page: Page) {
   await expect(page.getByRole("heading", { name: "You do not have access to this page" })).toBeVisible();
+}
+
+// Today's date in the UK, as the database writes dates.
+export function todayInUk(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date());
 }
 
 // Dates the way the pages write them: "3 December 2026".

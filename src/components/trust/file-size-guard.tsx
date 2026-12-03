@@ -12,17 +12,31 @@ export function FileSizeGuard({ maxBytes, message }: { maxBytes: number; message
   const [tooBig, setTooBig] = useState(false);
 
   useEffect(() => {
-    const input = marker.current?.closest("form")?.querySelector<HTMLInputElement>('input[type="file"]');
-    if (!input) return;
+    const form = marker.current?.closest("form");
+    const input = form?.querySelector<HTMLInputElement>('input[type="file"]');
+    if (!form || !input) return;
+
+    // Takes a file that is too big out of the box, so it cannot be sent by mistake, and
+    // says why. Returns whether it had to.
     const check = () => {
       const file = input.files?.[0];
       const over = file !== undefined && file.size > maxBytes;
-      // The choice is taken out of the box, so a file that is too big cannot be sent by mistake.
       if (over) input.value = "";
       setTooBig(over);
+      return over;
     };
+    // A file can be chosen before this script has arrived, so the form is checked again
+    // as it is sent. Stopping the event here also stops the Server Action from running.
+    const checkBeforeSending = (event: Event) => {
+      if (check()) event.preventDefault();
+    };
+
     input.addEventListener("change", check);
-    return () => input.removeEventListener("change", check);
+    form.addEventListener("submit", checkBeforeSending);
+    return () => {
+      input.removeEventListener("change", check);
+      form.removeEventListener("submit", checkBeforeSending);
+    };
   }, [maxBytes]);
 
   return (
