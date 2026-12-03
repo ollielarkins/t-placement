@@ -12,13 +12,15 @@ type AppFrameProps = {
   nav?: NavItem[];
   // Shown beside "Sign out", so people on shared computers can see whose account it is.
   email: string;
+  // How many notifications are unread. Leave out to hide the link (pages before sign-up is finished).
+  unread?: number;
   // A line under the header for something the whole section needs to know.
   banner?: ReactNode;
   children: ReactNode;
 };
 
 // The frame around every signed-in page: navy header with the menu, the page, the footer.
-export function AppFrame({ nav = [], email, banner, children }: AppFrameProps) {
+export function AppFrame({ nav = [], email, unread, banner, children }: AppFrameProps) {
   return (
     <>
       <header className="bg-navy text-white">
@@ -34,6 +36,20 @@ export function AppFrame({ nav = [], email, banner, children }: AppFrameProps) {
             </nav>
           ) : null}
           <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+            {unread === undefined ? null : (
+              <Link href="/notifications" className="rounded-sm font-semibold text-slate-200 hover:text-white">
+                Notifications
+                {unread > 0 ? (
+                  <>
+                    {" "}
+                    <span className="rounded-full bg-teal px-2 py-0.5 text-xs font-bold text-navy">
+                      {unread > 99 ? "99+" : unread}
+                      <span className="sr-only"> unread</span>
+                    </span>
+                  </>
+                ) : null}
+              </Link>
+            )}
             <Link href="/account" className="rounded-sm text-slate-200 underline underline-offset-4 hover:text-white">
               {email}
             </Link>

@@ -1,19 +1,31 @@
 import { Notice } from "@/components/ui/display";
 
 // After a form is saved the person is sent to another page with ?notice=<key> in the
-// address. Only the messages listed here can be shown, so the address cannot be used to
+// address. Only messages listed in code can be shown, so the address cannot be used to
 // put other words on the page.
-const MESSAGES: Record<string, string> = {
+//
+// The messages below belong to pages every account uses. A section of the site passes its
+// own list as `messages` (see src/lib/notices.ts for how to write one).
+const COMMON_MESSAGES: Record<string, string> = {
   "signed-out": "You have signed out.",
   "password-saved": "Your password has been saved.",
   "account-ready": "Your account is ready.",
-  "organisation-created": "Your organisation has been set up. Next, finish the checks so you can publish placements.",
+  "organisation-created": "Your organisation has been set up. Next, finish the checks so you can publish listings.",
   "organisation-saved": "Your organisation's details have been saved.",
   "details-saved": "Your details have been saved.",
 };
 
-export function FlashNotice({ notice }: { notice: string | string[] | undefined }) {
-  const message = typeof notice === "string" ? MESSAGES[notice] : undefined;
+type FlashNoticeProps = {
+  // The value of ?notice= from the page's searchParams.
+  notice: string | string[] | undefined;
+  // Messages for this section of the site, by key.
+  messages?: Record<string, string>;
+};
+
+export function FlashNotice({ notice, messages }: FlashNoticeProps) {
+  if (typeof notice !== "string") return null;
+  const message = (messages && Object.hasOwn(messages, notice) ? messages[notice] : undefined) ??
+    (Object.hasOwn(COMMON_MESSAGES, notice) ? COMMON_MESSAGES[notice] : undefined);
   if (!message) return null;
   return (
     <div className="mb-6">
@@ -21,5 +33,3 @@ export function FlashNotice({ notice }: { notice: string | string[] | undefined 
     </div>
   );
 }
-
-export type NoticeKey = keyof typeof MESSAGES;

@@ -1,17 +1,10 @@
 import type { Metadata } from "next";
 import { FlashNotice } from "@/components/flash";
-import { Badge, Card, CardTitle, PageHeader, TextLink, type BadgeTone } from "@/components/ui/display";
-import { requireEmployer, type VerificationStatus } from "@/lib/auth/session";
-import { VERIFICATION_STATUS } from "@/lib/format";
+import { Card, CardTitle, PageHeader, StatusBadge, TextLink } from "@/components/ui/display";
+import { requireEmployer } from "@/lib/auth/session";
+import { VERIFICATION_STATUS_BADGE } from "@/lib/labels";
 
 export const metadata: Metadata = { title: "Dashboard" };
-
-const STATUS_TONES: Record<VerificationStatus, BadgeTone> = {
-  pending: "warning",
-  verified: "success",
-  rejected: "error",
-  suspended: "error",
-};
 
 export default async function EmployerDashboard({ searchParams }: PageProps<"/employer">) {
   const [{ organisation, profile }, { notice }] = await Promise.all([requireEmployer(), searchParams]);
@@ -25,7 +18,7 @@ export default async function EmployerDashboard({ searchParams }: PageProps<"/em
         <Card>
           <CardTitle>Your organisation</CardTitle>
           <p className="mt-3">
-            <Badge tone={STATUS_TONES[organisation.status]}>{VERIFICATION_STATUS[organisation.status]}</Badge>
+            <StatusBadge status={organisation.status} labels={VERIFICATION_STATUS_BADGE} />
           </p>
           <p className="mt-4 text-sm">
             <TextLink href="/employer/organisation">See your organisation&apos;s details</TextLink>

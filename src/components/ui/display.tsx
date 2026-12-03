@@ -44,6 +44,19 @@ export function Badge({ tone = "neutral", children }: { tone?: BadgeTone; childr
   );
 }
 
+// A status from the database, shown with the label and colour from src/lib/labels.ts:
+//   <StatusBadge status={listing.status} labels={LISTING_STATUS} />
+export function StatusBadge<Key extends string>({
+  status,
+  labels,
+}: {
+  status: Key;
+  labels: Record<Key, { label: string; tone: BadgeTone }>;
+}) {
+  const entry = labels[status];
+  return <Badge tone={entry.tone}>{entry.label}</Badge>;
+}
+
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <section className={`rounded-lg border border-line bg-white p-6 ${className}`}>{children}</section>;
 }
@@ -133,5 +146,29 @@ export function TextLink<T extends string>({ href, children }: { href: Route<T>;
     <Link href={href} className="font-semibold text-teal-dark underline underline-offset-4 hover:text-navy">
       {children}
     </Link>
+  );
+}
+
+type FilterTab<T extends string> = { href: Route<T>; label: string; current: boolean; count?: number };
+
+// Links that narrow a list (for example by status). Each is a real link, so the choice is
+// in the address and works without JavaScript.
+export function FilterTabs<T extends string>({ label, tabs }: { label: string; tabs: FilterTab<T>[] }) {
+  return (
+    <nav aria-label={label} className="mb-6 flex flex-wrap gap-2 text-sm">
+      {tabs.map((tab) => (
+        <Link
+          key={tab.href}
+          href={tab.href}
+          aria-current={tab.current ? "page" : undefined}
+          className={`rounded-full border px-3 py-1.5 font-semibold ${
+            tab.current ? "border-navy bg-navy text-white" : "border-line-strong bg-white text-navy hover:bg-offwhite"
+          }`}
+        >
+          {tab.label}
+          {tab.count === undefined ? null : <span className="font-normal"> ({tab.count})</span>}
+        </Link>
+      ))}
+    </nav>
   );
 }

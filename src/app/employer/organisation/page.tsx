@@ -5,7 +5,8 @@ import { ButtonLink } from "@/components/ui/button";
 import { Card, CardTitle, Details, PageHeader } from "@/components/ui/display";
 import { requireEmployer } from "@/lib/auth/session";
 import { getEmployerOrganisation } from "@/lib/employer/organisation";
-import { REGIONS, SIZE_BAND_LABELS, VERIFICATION_STATUS } from "@/lib/format";
+import { REGIONS, SIZE_BAND_LABELS } from "@/lib/format";
+import { VERIFICATION_STATUS_BADGE } from "@/lib/labels";
 
 export const metadata: Metadata = { title: "Your organisation" };
 
@@ -21,7 +22,7 @@ export default async function OrganisationPage({ searchParams }: PageProps<"/emp
       <FlashNotice notice={notice} />
       <PageHeader
         title={organisation.name}
-        lead={VERIFICATION_STATUS[organisation.status]}
+        lead={VERIFICATION_STATUS_BADGE[organisation.status].label}
         actions={
           isOrganisationAdmin ? (
             <ButtonLink href="/employer/organisation/edit" variant="secondary">

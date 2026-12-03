@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
-import { AppFrame } from "@/components/app-frame";
-import { PageHeader } from "@/components/ui/display";
+import { EmptyState, PageHeader } from "@/components/ui/display";
 import { requireAdmin } from "@/lib/auth/session";
 
-export const metadata: Metadata = { title: "T-Placement admin" };
+export const metadata: Metadata = { title: "Employer checks" };
 
 export default async function AdminHome() {
-  const { user } = await requireAdmin();
+  await requireAdmin();
   return (
-    <AppFrame email={user.email}>
-      <PageHeader title="T-Placement admin" lead="Checks on employers before students can see their placements." />
-    </AppFrame>
+    <>
+      <PageHeader title="Employer checks" lead="Checks on employers before students can see their listings." />
+      <EmptyState title="This page is being built" />
+    </>
   );
 }

@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { AppFrame } from "@/components/app-frame";
 import { FlashNotice } from "@/components/flash";
 import { Card, CardTitle, PageHeader, TextLink } from "@/components/ui/display";
 import { ActionForm, SubmitButton, TextField } from "@/components/ui/form";
@@ -13,7 +12,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
   const [profile, { notice }] = await Promise.all([getProfile(), searchParams]);
 
   return (
-    <AppFrame email={user.email}>
+    <>
       <FlashNotice notice={notice} />
       <PageHeader title="Your account" lead={`You sign in as ${user.email}`} back={{ href: "/", label: "your start page" }} />
       <div className="grid gap-6 md:grid-cols-2">
@@ -57,6 +56,6 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
           </p>
         </Card>
       </div>
-    </AppFrame>
+    </>
   );
 }

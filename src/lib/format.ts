@@ -64,15 +64,3 @@ export const SIZE_BAND_LABELS: Record<(typeof SIZE_BANDS)[number], string> = {
   "50-249": "50 to 249 people",
   "250+": "250 or more people",
 };
-
-export const VERIFICATION_STATUS: Record<Enums["verification_status"], string> = {
-  pending: "Waiting to be verified",
-  verified: "Verified",
-  rejected: "Not verified",
-  suspended: "Suspended",
-};
-
-export const MEMBERSHIP_ROLES: Record<Enums["membership_role"], string> = {
-  admin: "Admin",
-  member: "Member",
-};
