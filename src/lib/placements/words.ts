@@ -203,6 +203,12 @@ export function reasonHeading(status: PlacementStatus): string | null {
 
 const ALL_STATUSES: readonly PlacementStatus[] = PLACEMENT_GROUP_KEYS.flatMap((group) => [...PLACEMENT_GROUPS[group]]);
 
+// What a button says when the placement has moved on since the page it is on was opened
+// (a colleague, or the college, got there first).
+export function statusNowMessage(status: PlacementStatus): string {
+  return `That cannot be done because this placement's status is now "${PLACEMENT_STATUS[status].label}".`;
+}
+
 // The database's refusals, put into the site's words where its own are not fit to show.
 //
 //   "You cannot move this placement from paused to complete."  uses its internal names for
@@ -214,7 +220,7 @@ const ALL_STATUSES: readonly PlacementStatus[] = PLACEMENT_GROUP_KEYS.flatMap((g
 export function placementChangeMessage(message: string): string {
   const move = /^You cannot move this placement from (\w+) to \w+\.$/.exec(message);
   const from = ALL_STATUSES.find((status) => status === move?.[1]);
-  if (from) return `That cannot be done because this placement's status is now "${PLACEMENT_STATUS[from].label}".`;
+  if (from) return statusNowMessage(from);
 
   const short = /^Only (\d+(?:\.\d+)?) of (\d+(?:\.\d+)?) hours are confirmed, so this placement cannot be marked complete yet\.$/.exec(message);
   if (short) {
