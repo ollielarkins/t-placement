@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import {
-  BUCKET, as, asOwner, rows, count, ownerRows, rpc, daysFromToday, todayIso,
+  BUCKET, as, asOwner, open, sleep, rows, count, ownerRows, rpc, daysFromToday, todayIso,
   createUser, makeAdmin, makeCollege, makeStudent, makeEmployer,
   newPath, upload, visibleFiles, removeFile, addDocument, uploadDocument,
 } from './helpers.mjs';
@@ -253,6 +253,26 @@ test('a document whose file has gone cannot be checked', async () => {
   await storageDelete('name = $1', [doc.path]);
   await assert.rejects(rpc(id.admin, 'admin_check_document', { p_document_id: doc.id }), /file for this document is missing/);
   const [row] = await ownerRows('select checked_at from public.documents where id = $1', [doc.id]);
+  assert.equal(row.checked_at, null);
+});
+
+test('a file being deleted at the very moment of the check is noticed', async () => {
+  const { user, org } = await makeEmployer('docs-race@example.test', 'Docs Race Ltd');
+  const racePath = newPath(org);
+  await upload(user, racePath);
+  // The member starts deleting the file (nothing points at it yet) but the delete has not
+  // finished...
+  const deleting = await open(user);
+  await deleting.q('delete from storage.objects where bucket_id = $1 and name = $2', [BUCKET, racePath]);
+  // ...saves a document for it, which can still see the file...
+  const doc = await addDocument(user, org, 'insurance', racePath, daysFromToday(100));
+  // ...and the admin checks that document before the delete completes.
+  const checking = rpc(id.admin, 'admin_check_document', { p_document_id: doc }).then(() => ({}), (error) => ({ error }));
+  await sleep(200);
+  await deleting.commit();
+  const outcome = await checking;
+  assert.match(outcome.error?.message ?? '', /file for this document is missing/);
+  const [row] = await ownerRows('select checked_at from public.documents where id = $1', [doc]);
   assert.equal(row.checked_at, null);
 });
 
