@@ -1,0 +1,166 @@
+// Shared helpers for the database tests: run SQL as each kind of user, exactly as the API
+// would, and build the people and organisations a test needs. All test data is fake
+// (@example.test addresses).
+
+import { after } from 'node:test';
+import { randomUUID } from 'node:crypto';
+import pg from 'pg';
+
+export const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 4 });
+after(() => pool.end());
+
+export const BUCKET = 'organisation-documents';
+
+async function becomeUser(client, userId) {
+  await client.query(`set local role ${userId ? 'authenticated' : 'anon'}`);
+  const claims = userId ? { sub: userId, role: 'authenticated' } : { role: 'anon' };
+  await client.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify(claims)]);
+  // The Storage API sets this on its own connections; without it Storage refuses deletes.
+  await client.query("select set_config('storage.allow_delete_query', 'true', true)");
+}
+
+// Run fn as a signed-in user (or signed out when userId is null), in one transaction.
+export async function as(userId, fn) {
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+    await becomeUser(client, userId);
+    const result = await fn((text, params) => client.query(text, params));
+    await client.query('commit');
+    return result;
+  } catch (error) {
+    await client.query('rollback');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+// An open transaction as a signed-in user, for tests where two people act at the same moment.
+export async function open(userId) {
+  const client = await pool.connect();
+  await client.query('begin');
+  await becomeUser(client, userId);
+  const end = (command) => async () => {
+    try {
+      await client.query(command);
+    } finally {
+      client.release();
+    }
+  };
+  return { q: (text, params) => client.query(text, params), commit: end('commit'), rollback: end('rollback') };
+}
+
+// Run fn as the database owner (setup, and looking at what really happened).
+export async function asOwner(fn) {
+  const client = await pool.connect();
+  try {
+    return await fn((text, params) => client.query(text, params));
+  } finally {
+    client.release();
+  }
+}
+
+export const rows = async (userId, text, params) => (await as(userId, (q) => q(text, params))).rows;
+export const count = async (userId, text, params) => (await as(userId, (q) => q(text, params))).rowCount;
+export const ownerRows = async (text, params) => (await asOwner((q) => q(text, params))).rows;
+
+// Call a public function the way supabase.rpc() does. For functions that return rows, use
+// rows(user, 'select * from public.fn(...)') instead.
+export const rpc = async (userId, fn, args = {}) => {
+  const names = Object.keys(args);
+  const call = `select public.${fn}(${names.map((n, i) => `${n} => $${i + 1}`).join(', ')}) as result`;
+  return (await rows(userId, call, Object.values(args)))[0].result;
+};
+
+export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const iso = (d) => d.toISOString().slice(0, 10);
+export const daysFromToday = (n) => iso(new Date(Date.now() + n * 864e5));
+export const todayIso = () => iso(new Date());
+
+// ---------------------------------------------------------------------------
+// People and organisations
+// ---------------------------------------------------------------------------
+
+// A user whose email address is already confirmed, as Auth creates them once they have
+// clicked the link in their email.
+export async function createUser(email, fullName = 'Test Person') {
+  const [u] = await ownerRows(
+    'insert into auth.users (email, raw_user_meta_data, email_confirmed_at) values ($1, $2, now()) returning id',
+    [email, { full_name: fullName }],
+  );
+  return u.id;
+}
+
+export async function makeAdmin(email) {
+  const user = await createUser(email, 'Platform Admin');
+  await ownerRows("update public.profiles set role = 'admin' where id = $1", [user]);
+  return user;
+}
+
+// Colleges are set up by T-Placement, already verified. Returns { org, staff }: staff is the
+// college's first admin.
+export async function makeCollege(name, emailDomain, staffEmail) {
+  const [o] = await ownerRows(
+    "insert into public.organisations (type, name, region, status) values ('college', $1, 'east_of_england', 'verified') returning id",
+    [name],
+  );
+  await ownerRows('insert into public.colleges (organisation_id, email_domains) values ($1, $2)', [o.id, [emailDomain]]);
+  const staff = staffEmail ? await makeCollegeStaff(staffEmail, o.id, 'admin') : null;
+  return { org: o.id, staff };
+}
+
+export async function makeCollegeStaff(email, college, role = 'member') {
+  const user = await createUser(email, 'College Staff');
+  await ownerRows("update public.profiles set role = 'college' where id = $1", [user]);
+  await ownerRows('insert into public.memberships (user_id, organisation_id, role) values ($1, $2, $3)', [user, college, role]);
+  return user;
+}
+
+// A student who has finished onboarding. An email address on the college's domain confirms
+// the college link straight away; any other address leaves it pending.
+export async function makeStudent(email, college, subject = 'Engineering') {
+  const user = await createUser(email, 'Test Student');
+  await rpc(user, 'complete_student_onboarding', {
+    p_full_name: 'Test Student', p_date_of_birth: '2009-05-01', p_college_id: college,
+    p_route_id: 9, p_t_level_subject: subject, p_year_of_study: 1, p_postcode: 'MK40 1AA',
+  });
+  return user;
+}
+
+// An employer who has just signed up: { user, org }, organisation pending, user its admin.
+export async function makeEmployer(email, name) {
+  const user = await createUser(email, 'Test Employer');
+  const org = await rpc(user, 'create_employer_organisation', {
+    p_name: name, p_postcode: 'MK42 9AA', p_region: 'east_of_england',
+  });
+  return { user, org };
+}
+
+// ---------------------------------------------------------------------------
+// Documents and files
+// ---------------------------------------------------------------------------
+
+export const newPath = (organisation, ext = 'pdf') => `${organisation}/${randomUUID()}.${ext}`;
+
+// What the Storage API does for an upload, a listing and a delete.
+export const upload = (userId, path, bucket = BUCKET) =>
+  rows(userId, 'insert into storage.objects (bucket_id, name, owner) values ($1, $2, $3)', [bucket, path, userId]);
+export const visibleFiles = async (userId) =>
+  (await rows(userId, 'select name from storage.objects where bucket_id = $1 order by name', [BUCKET])).map((r) => r.name);
+export const removeFile = (userId, path) =>
+  count(userId, 'delete from storage.objects where bucket_id = $1 and name = $2', [BUCKET, path]);
+
+export const addDocument = (userId, organisation, kind, path, expiresOn = null) =>
+  rows(userId,
+    `insert into public.documents (organisation_id, kind, storage_path, file_name, expires_on)
+     values ($1, $2, $3, $4, $5) returning id`,
+    [organisation, kind, path, `${kind}.pdf`, expiresOn]).then((r) => r[0].id);
+
+// Upload a file and save its documents row, as a member would. Returns { id, path }.
+export async function uploadDocument(userId, organisation, kind, expiresOn = null) {
+  const path = newPath(organisation);
+  await upload(userId, path);
+  return { id: await addDocument(userId, organisation, kind, path, expiresOn), path };
+}
