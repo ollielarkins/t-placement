@@ -497,11 +497,17 @@ isOneToOne: false
 "accept_offer":
 { Args: { "p_application_id": string }; Returns: string
                            },
+"admin_check_document":
+{ Args: { "p_document_id": string,"p_expires_on"?: string }; Returns: undefined
+                           },
 "admin_set_organisation_status":
 { Args: { "p_note"?: string,"p_organisation_id": string,"p_status": Database["public"]['Enums']["verification_status"] }; Returns: undefined
                            },
 "apply_to_listing":
 { Args: { "p_cover_note"?: string,"p_listing_id": string }; Returns: string
+                           },
+"cancel_invitation":
+{ Args: { "p_invitation_id": string }; Returns: undefined
                            },
 "complete_student_onboarding":
 { Args: { "p_college_id": string,"p_date_of_birth": string,"p_full_name": string,"p_postcode": string,"p_route_id": number,"p_t_level_subject": string,"p_year_of_study": number }; Returns: Database["public"]['Enums']["college_link_status"]
@@ -512,6 +518,16 @@ isOneToOne: false
 "decide_placement":
 { Args: { "p_approve": boolean,"p_placement_id": string,"p_reason"?: string }; Returns: undefined
                            },
+"employer_student_summaries":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "college_name": string,"route_name": string,"student_id": string,"t_level_subject": string
+            }[]
+                           },
+"invitation_preview":
+{ Args: { "p_token": string }; Returns: {
+              "email_matches": boolean,"expires_at": string,"membership_role": Database["public"]['Enums']["membership_role"],"organisation_name": string,"organisation_type": Database["public"]['Enums']["organisation_type"],"user_role": Database["public"]['Enums']["user_role"]
+            }[]
+                           },
 "invite_to_organisation":
 { Args: { "p_email": string,"p_membership_role"?: Database["public"]['Enums']["membership_role"],"p_organisation_id": string,"p_user_role": Database["public"]['Enums']["user_role"] }; Returns: string
                            },
@@ -521,16 +537,30 @@ isOneToOne: false
 "log_self_found_placement":
 { Args: { "p_employer_contact"?: string,"p_employer_email"?: string,"p_employer_id"?: string,"p_employer_name"?: string,"p_end_date": string,"p_hours_target"?: number,"p_role_title": string,"p_start_date": string }; Returns: string
                            },
+"my_invitations":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "expires_at": string,"membership_role": Database["public"]['Enums']["membership_role"],"organisation_name": string,"organisation_type": Database["public"]['Enums']["organisation_type"],"token": string,"user_role": Database["public"]['Enums']["user_role"]
+            }[]
+                           },
 "national_placement_stats":
 { Args: Record<PropertyKey, never>; Returns: {
               "applications": number,"live_listings": number,"placements_complete": number,"placements_running": number,"places_available": number,"region": Database["public"]['Enums']["region"],"route_id": number,"route_name": string,"students_seeking": number
             }[]
+                           },
+"resubmit_organisation":
+{ Args: { "p_organisation_id": string }; Returns: undefined
                            },
 "review_hours":
 { Args: { "p_confirm": boolean,"p_hours_log_id": string,"p_note"?: string }; Returns: undefined
                            },
 "set_application_status":
 { Args: { "p_application_id": string,"p_reason"?: string,"p_status": Database["public"]['Enums']["application_status"] }; Returns: undefined
+                           },
+"set_listing_status":
+{ Args: { "p_listing_id": string,"p_status": Database["public"]['Enums']["listing_status"] }; Returns: undefined
+                           },
+"set_membership_role":
+{ Args: { "p_organisation_id": string,"p_role": Database["public"]['Enums']["membership_role"],"p_user_id": string }; Returns: undefined
                            },
 "set_placement_status":
 { Args: { "p_placement_id": string,"p_reason"?: string,"p_status": Database["public"]['Enums']["placement_status"] }; Returns: undefined
