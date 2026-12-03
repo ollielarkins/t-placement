@@ -174,15 +174,72 @@ export async function expireInvitation(invitationId: string) {
   if (error || data?.length !== 1) throw new Error(`Could not expire the invitation: ${error?.message ?? "no such invitation"}`);
 }
 
-// Who is in an organisation and with which role, in the order they joined.
-export async function membersOf(organisationId: string): Promise<{ user_id: string; role: string }[]> {
+// The invitations of an organisation that nobody has accepted yet, oldest first.
+export async function waitingInvitationsOf(organisationId: string): Promise<StoredInvitation[]> {
+  return (await invitationsOf(organisationId)).filter((invitation) => invitation.accepted_at === null);
+}
+
+// The person an invitation was sent to accepts it, the way the invitation page does.
+export async function acceptInvitation(account: Pick<Account, "email" | "password">, token: string) {
+  const client = await actingAs(account);
+  const { error } = await client.rpc("accept_invitation", { p_token: token });
+  if (error) throw new Error(`Could not accept the invitation: ${error.message}`);
+}
+
+// Fills an organisation's list of waiting invitations, written straight into the database:
+// an organisation can have 100 at most, and making them one at a time would take too long.
+export async function addManyInvitations(organisationId: string, invitedBy: Pick<Account, "id">, count: number) {
+  const tag = randomUUID().slice(0, 8);
+  const { error } = await adminClient()
+    .from("invitations")
+    .insert(
+      Array.from({ length: count }, (_, index) => ({
+        email: `waiting-${tag}-${String(index + 1).padStart(3, "0")}@example.test`,
+        organisation_id: organisationId,
+        user_role: "employer",
+        membership_role: "member",
+        invited_by: invitedBy.id,
+      })),
+    );
+  if (error) throw new Error(`Could not add the invitations: ${error.message}`);
+}
+
+export type StoredMember = { user_id: string; role: string; joined_at: string };
+
+// Who is in an organisation, with which role and since when, in the order they joined.
+export async function membersOf(organisationId: string): Promise<StoredMember[]> {
   const { data, error } = await adminClient()
     .from("memberships")
-    .select("user_id, role")
+    .select("user_id, role, created_at")
     .eq("organisation_id", organisationId)
     .order("created_at");
   if (error) throw new Error(`Could not read the members: ${error.message}`);
-  return data as { user_id: string; role: string }[];
+  return (data as { user_id: string; role: string; created_at: string }[]).map((row) => ({
+    user_id: row.user_id,
+    role: row.role,
+    joined_at: row.created_at,
+  }));
+}
+
+// Just who and which role, for comparing with what a test expects.
+export async function rolesIn(organisationId: string): Promise<Record<string, string>> {
+  return Object.fromEntries((await membersOf(organisationId)).map((member) => [member.user_id, member.role]));
+}
+
+// An organisation admin removes a colleague, the way the team page does.
+export async function removeColleague(
+  admin: Pick<Account, "email" | "password">,
+  organisationId: string,
+  colleague: Pick<Account, "id">,
+) {
+  const client = await actingAs(admin);
+  const { data, error } = await client
+    .from("memberships")
+    .delete()
+    .eq("organisation_id", organisationId)
+    .eq("user_id", colleague.id)
+    .select("user_id");
+  if (error || data?.length !== 1) throw new Error(`Could not remove the colleague: ${error?.message ?? "nobody was removed"}`);
 }
 
 // Fills an organisation with this many more plain members, written straight into the
@@ -364,6 +421,20 @@ export async function findInWaitingQueue(page: Page, organisationName: string): 
   throw new Error(`${organisationName} is not on the last pages of the Waiting tab`);
 }
 
+// A message that something has been done, saying this. (A page can hold other, empty
+// status elements, such as the one beside a copy button.)
+export function statusSaying(page: Page, text: string): Locator {
+  return page.getByRole("status").filter({ hasText: text });
+}
+
+// Changes a hidden field of the form on the page, the way someone could with the
+// browser's own tools, to try an id the page did not offer.
+export async function setHiddenField(page: Page, name: string, value: string) {
+  await page.locator(`input[type="hidden"][name="${name}"]`).evaluate((input, next) => {
+    (input as HTMLInputElement).value = next;
+  }, value);
+}
+
 // ---------------------------------------------------------------------------
 // What a refusal looks like
 // ---------------------------------------------------------------------------
@@ -387,6 +458,11 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 export function inWords(date: string): string {
   const [year, month, day] = date.split("-").map(Number) as [number, number, number];
   return `${day} ${MONTHS[month - 1]} ${year}`;
+}
+
+// The UK date of a moment, the way the pages write dates: "3 December 2026".
+export function dateInWords(moment: string): string {
+  return inWords(new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date(moment)));
 }
 
 // A moment the way the pages write it, in UK time: "3 December 2026 at 14:05".

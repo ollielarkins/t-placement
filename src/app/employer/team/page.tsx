@@ -53,14 +53,15 @@ export default async function TeamPage({ searchParams }: PageProps<"/employer/te
 
       {justInvited ? (
         // The link sits under the message, not inside it: the message is read out by screen
-        // readers when it appears, and a long address read aloud helps nobody.
-        <div className="mb-8 max-w-2xl space-y-3">
+        // readers when it appears, and a long address read aloud helps nobody. The two are
+        // one named part of the page, so someone using a screen reader can go straight to it.
+        <section aria-label="New invitation" className="mb-8 max-w-2xl space-y-3">
           <Notice tone="success" title={`The invitation for ${justInvited.email} is ready`}>
             <p>{sendInstruction(justInvited.email, justInvited.expires_at)}</p>
             <p className="mt-1">We have not emailed it. Sending it is up to you.</p>
           </Notice>
           <CopyLink link={invitationLink(origin, justInvited.token)} describedAs={justInvited.email} />
-        </div>
+        </section>
       ) : null}
 
       <h2 className="mb-2 text-xl font-semibold">People</h2>
