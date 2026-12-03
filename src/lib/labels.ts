@@ -15,6 +15,14 @@ export const LISTING_STATUS: Labels<Enums["listing_status"]> = {
   closed: { label: "Closed", tone: "neutral" },
 };
 
+// The tabs on the list of listings: the same words, with "Drafts" for more than one.
+export const LISTING_TABS: Record<Enums["listing_status"], string> = {
+  draft: "Drafts",
+  live: LISTING_STATUS.live.label,
+  paused: LISTING_STATUS.paused.label,
+  closed: LISTING_STATUS.closed.label,
+};
+
 export const APPLICATION_STATUS: Labels<Enums["application_status"]> = {
   applied: { label: "New", tone: "info" },
   shortlisted: { label: "Shortlisted", tone: "info" },
@@ -67,6 +75,14 @@ export const REPORT_CATEGORIES: Record<Enums["report_category"], string> = {
   health_and_safety: "Health and safety",
   listing: "A problem with a listing",
   other: "Something else",
+};
+
+// Who wrote a message, shown after their name when they are not from the employer reading
+// it: "Chris College, college staff". The keys are the sides thread_participants() returns.
+export const THREAD_SIDES: Record<"student" | "college" | "tplacement", string> = {
+  student: "student",
+  college: "college staff",
+  tplacement: "T-Placement",
 };
 
 export const REMOTE_MODES: Record<Enums["remote_mode"], string> = {
