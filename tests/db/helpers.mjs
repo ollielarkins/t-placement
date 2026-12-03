@@ -3,6 +3,7 @@
 // (@example.test addresses).
 
 import { after } from 'node:test';
+import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 
@@ -75,6 +76,44 @@ export const rpc = async (userId, fn, args = {}) => {
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// The SQL for calling a public function, for use inside open() or overlap().
+export const call = (fn, args = {}) => ({
+  text: `select public.${fn}(${Object.keys(args).map((n, i) => `${n} => $${i + 1}`).join(', ')}) as result`,
+  params: Object.values(args),
+});
+
+// Two people act at the same moment: the first statement has run but not yet committed when
+// the second starts. Each is { user, text, params }. Returns what happened to the second:
+// { rows, rowCount } if it went through, { error } if it was refused.
+export async function overlap(first, second) {
+  const a = await open(first.user);
+  const b = await open(second.user);
+  try {
+    await a.q(first.text, first.params);
+  } catch (error) {
+    await a.rollback();
+    await b.rollback();
+    throw error;
+  }
+  const waiting = b.q(second.text, second.params).then(
+    (result) => ({ rows: result.rows, rowCount: result.rowCount }),
+    (error) => ({ error }),
+  );
+  await sleep(200);
+  await a.commit();
+  const outcome = await waiting;
+  if (outcome.error) await b.rollback(); else await b.commit();
+  return outcome;
+}
+
+// For assert.rejects: the error has this code (P0001 = a rule was broken, 42501 = not
+// allowed) and its message matches.
+export const refused = (code, message) => (error) => {
+  assert.equal(error.code, code, `wrong error code for: ${error.message}`);
+  assert.match(error.message, message);
+  return true;
+};
+
 const iso = (d) => d.toISOString().slice(0, 10);
 export const daysFromToday = (n) => iso(new Date(Date.now() + n * 864e5));
 export const todayIso = () => iso(new Date());
@@ -136,6 +175,17 @@ export async function makeEmployer(email, name) {
     p_name: name, p_postcode: 'MK42 9AA', p_region: 'east_of_england',
   });
   return { user, org };
+}
+
+// Someone who joins an organisation by accepting an invitation sent to their address.
+export async function joinOrganisation(email, organisation, membershipRole = 'member', userRole = 'employer') {
+  const user = await createUser(email);
+  const [inv] = await ownerRows(
+    'insert into public.invitations (email, organisation_id, user_role, membership_role) values ($1, $2, $3, $4) returning token',
+    [email, organisation, userRole, membershipRole],
+  );
+  await rpc(user, 'accept_invitation', { p_token: inv.token });
+  return user;
 }
 
 // ---------------------------------------------------------------------------
