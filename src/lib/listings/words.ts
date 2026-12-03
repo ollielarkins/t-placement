@@ -35,9 +35,10 @@ export function placesFilled(places: number, accepted: number): string | null {
   return places === 1 ? "The only place is filled." : `All ${places} places are filled.`;
 }
 
-// Where the places on a listing stand, for the page where an offer is made.
+// Where the places on a listing stand, for the pages where an offer is made or weighed up:
+// how many are taken, and how many offers are out that could still take one.
 export function placesSummary(places: number, accepted: number, offered: number): string {
   const filled = accepted === 0 ? "none filled" : `${accepted} filled`;
-  const waiting = offered === 0 ? "" : offered === 1 ? ", 1 other offer waiting for an answer" : `, ${offered} other offers waiting for an answer`;
+  const waiting = offered === 0 ? "" : offered === 1 ? ", 1 offer waiting for an answer" : `, ${offered} offers waiting for an answer`;
   return `${placesCount(places)} on this listing: ${filled}${waiting}.`;
 }

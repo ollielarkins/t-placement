@@ -46,8 +46,8 @@ describe("wording about listings", () => {
   it("sums up where the places stand before an offer is made", () => {
     expect(placesSummary(1, 0, 0)).toBe("1 place on this listing: none filled.");
     expect(placesSummary(3, 1, 0)).toBe("3 places on this listing: 1 filled.");
-    expect(placesSummary(3, 1, 1)).toBe("3 places on this listing: 1 filled, 1 other offer waiting for an answer.");
-    expect(placesSummary(3, 0, 2)).toBe("3 places on this listing: none filled, 2 other offers waiting for an answer.");
+    expect(placesSummary(3, 1, 1)).toBe("3 places on this listing: 1 filled, 1 offer waiting for an answer.");
+    expect(placesSummary(3, 0, 2)).toBe("3 places on this listing: none filled, 2 offers waiting for an answer.");
   });
 });
 
