@@ -109,15 +109,44 @@ export async function countLiveListings(organisationId: string): Promise<number>
   return count ?? 0;
 }
 
+// How many of an employer's live and paused listings its page shows.
+export const EMPLOYER_LISTINGS_SHOWN = 50;
+
+// An employer's live and paused listings, the most recently published first, each with
+// whether T-Placement paused it, and how many there are in all.
+export async function listEmployerListings(organisationId: string) {
+  const supabase = await getClient();
+  const { data, count, error } = await supabase
+    .from("listings")
+    .select("id, title, status, published_at, tplacement_pause:listing_pauses(paused_at)", { count: "exact" })
+    .eq("employer_id", organisationId)
+    .in("status", ["live", "paused"])
+    .order("published_at", { ascending: false, nullsFirst: false })
+    .order("id")
+    .limit(EMPLOYER_LISTINGS_SHOWN);
+  if (error) throw new DataError("Reading an employer's listings", error);
+  return {
+    listings: (data ?? []).map(({ tplacement_pause, ...listing }) => ({
+      ...listing,
+      pausedByTplacement: listing.status === "paused" && tplacement_pause !== null,
+    })),
+    total: count ?? 0,
+  };
+}
+
+export type EmployerListing = Awaited<ReturnType<typeof listEmployerListings>>["listings"][number];
+
 // One page of concerns, newest first, with the names of who and what each is about.
 export async function listConcerns(page: number): Promise<{ concerns: Concern[]; total: number }> {
   const supabase = await getClient();
   const { from, to } = pageRange(page, CONCERNS_PER_PAGE);
+  // Concerns are read through the database function concerns(), never the table: it returns
+  // the rows this admin may read, which are all but those about themselves. PostgREST can
+  // only order a function's rows by columns that are selected, and gives no planned count
+  // for a function, so the count is exact.
   const reports = await supabase
-    .from("reports")
-    .select("id, category, body, status, created_at, raised_by, about_user_id, placement_id, listing_id, handled_by, handled_at", {
-      count: "exact",
-    })
+    .rpc("concerns", {}, { count: "exact" })
+    .select("id, category, body, status, created_at, raised_by, about_user_id, placement_id, listing_id, handled_by, handled_at")
     .order("created_at", { ascending: false })
     .order("id")
     .range(from, to);

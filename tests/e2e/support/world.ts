@@ -557,10 +557,16 @@ export async function deleteAccount(account: Pick<Account, "id">) {
 }
 
 // One concern about nothing in particular, written straight into the database. Gives its id.
-export async function addConcern(from: Pick<Account, "id">, body: string): Promise<string> {
+// It can name the person it is about: with no placement or listing, that is one of
+// T-Placement's admins (a concern about T-Placement itself) or someone the reporter deals with.
+export async function addConcern(from: Pick<Account, "id">, body: string, about?: Pick<Account, "id">): Promise<string> {
   const row = await done(
     "Could not add the concern",
-    adminClient().from("reports").insert({ raised_by: from.id, category: "other", body }).select("id").single(),
+    adminClient()
+      .from("reports")
+      .insert({ raised_by: from.id, category: "other", body, about_user_id: about?.id ?? null })
+      .select("id")
+      .single(),
   );
   return (row as { id: string }).id;
 }

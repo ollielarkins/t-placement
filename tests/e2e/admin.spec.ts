@@ -510,6 +510,46 @@ test("an admin picks up a concern, closes it and can open it again", async ({ pa
   expect((await concernRow(concernId)).status).toBe("investigating");
 });
 
+test("a concern about one of T-Placement's admins is kept from that admin, in the list and in the count", async ({
+  page,
+  browser,
+}) => {
+  const subject = await createPlatformAdmin("tp-admin-subject");
+  const colleague = await createPlatformAdmin("tp-admin-colleague");
+  const reporter = await createAccount("concern-about-admin");
+  const tag = randomUUID().slice(0, 8);
+  await addConcern(reporter, `The admin who checked our documents was rude on the phone. ${tag}`, subject);
+
+  // Another admin reads it, with the name of the admin it is about, and can act on it.
+  await signIn(page, colleague.email);
+  await page.goto("/admin/concerns");
+  const concern = page.getByRole("main").getByRole("listitem").filter({ hasText: tag });
+  await expect(concern.getByText("Person named")).toBeVisible();
+  await expect(concern).toContainText("Pat Admin");
+  await expect(concern.getByRole("button")).toHaveText([/^Start looking into it/, /^Close/]);
+
+  // The admin it is about does not see it at all.
+  const subjectPage = await signedInAs(browser, subject);
+  await subjectPage.goto("/admin/concerns");
+  await expect(subjectPage.getByRole("heading", { name: "Concerns", level: 1 })).toBeVisible();
+  await expect(subjectPage.getByRole("main").getByRole("listitem").filter({ hasText: tag })).toHaveCount(0);
+
+  // Nor is it in their count. Other tests raise concerns while this one runs, so both pages
+  // are read again until they were read between two of those.
+  const totalOn = async (on: Page) => {
+    const text = (await on.getByRole("navigation", { name: "Pages" }).textContent()) ?? "";
+    const total = /of ([\d,]+) concerns?/.exec(text)?.[1];
+    if (!total) throw new Error(`No count in "${text}"`);
+    return Number(total.replaceAll(",", ""));
+  };
+  await expect(async () => {
+    await Promise.all([page.reload(), subjectPage.reload()]);
+    const [seen, seenBySubject] = await Promise.all([totalOn(page), totalOn(subjectPage)]);
+    expect(seenBySubject).toBe(seen - 1);
+  }).toPass({ timeout: 30_000 });
+  await subjectPage.context().close();
+});
+
 test("concerns are shown 25 to a page", async ({ page }) => {
   const tpAdmin = await createPlatformAdmin();
   const reporter = await createAccount("concern-filler");

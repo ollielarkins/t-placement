@@ -181,6 +181,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"listing_pauses": {
+                  Row: {
+                    "employer_id": string,"listing_id": string,"paused_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "employer_id": string,"listing_id": string,"paused_at"?: string
+                  }
+                  Update: {
+                    "employer_id"?: string,"listing_id"?: string,"paused_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "listing_pauses_employer_id_fkey"
+      columns: ["employer_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "listing_pauses_listing_id_fkey"
+      columns: ["listing_id"]
+isOneToOne: true
+      referencedRelation: "listings"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"listings": {
                   Row: {
                     "address_line1": string | null,"closed_because_full": boolean,"closing_date": string | null,"created_at": string,"created_by": string | null,"description": string,"employer_id": string,"end_date": string | null,"hours_total": number,"id": string,"latitude": number | null,"longitude": number | null,"pattern": Database["public"]['Enums']["placement_pattern"] | null,"places": number,"postcode": string | null,"published_at": string | null,"region": Database["public"]['Enums']["region"] | null,"remote_mode": Database["public"]['Enums']["remote_mode"],"route_id": number | null,"start_date": string | null,"status": Database["public"]['Enums']["listing_status"],"subjects": (string)[],"title": string,"town": string | null,"updated_at": string
@@ -552,6 +578,11 @@ isOneToOne: false
 "apply_to_listing":
 { Args: { "p_cover_note"?: string,"p_listing_id": string }; Returns: string
                            },
+"audit_entries":
+{ Args: { "p_record_id"?: string,"p_table_name"?: string }; Returns: {
+              "action": string,"actor_id": string,"created_at": string,"new_row": Json,"old_row": Json,"record_id": string,"seq": number,"table_name": string
+            }[]
+                           },
 "cancel_invitation":
 { Args: { "p_invitation_id": string }; Returns: undefined
                            },
@@ -563,6 +594,26 @@ isOneToOne: false
 "complete_student_onboarding":
 { Args: { "p_college_id": string,"p_date_of_birth": string,"p_full_name": string,"p_postcode": string,"p_route_id": number,"p_t_level_subject": string,"p_year_of_study": number }; Returns: Database["public"]['Enums']["college_link_status"]
                            },
+"concerns":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "about_user_id": string | null,
+"body": string,
+"category": Database["public"]['Enums']["report_category"],
+"created_at": string,
+"handled_at": string | null,
+"handled_by": string | null,
+"id": string,
+"listing_id": string | null,
+"placement_id": string | null,
+"raised_by": string | null,
+"status": Database["public"]['Enums']["report_status"]
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "reports"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
 "create_employer_organisation":
 { Args: { "p_address_line1"?: string,"p_charity_number"?: string,"p_companies_house_number"?: string,"p_name": string,"p_postcode": string,"p_region": Database["public"]['Enums']["region"],"p_sector"?: string,"p_size_band"?: string,"p_town"?: string,"p_website"?: string }; Returns: string
                            },

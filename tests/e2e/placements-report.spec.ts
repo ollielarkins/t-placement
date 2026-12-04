@@ -176,6 +176,25 @@ test("the same report sent twice is received once", async ({ page }) => {
   await expect(cardCalled(page, "What you sent").getByText(words)).toBeVisible();
 });
 
+test("the longest report there can be, in letters that take more than one byte, is sent and confirmed", async ({ page }) => {
+  const employer = await verifiedEmployer("report-long");
+  const college = await createCollege("report-long");
+  const { placementId } = await placeStudent({ employer, college, student: await createStudent(college) });
+  await signIn(page, employer.email);
+  // 5,000 characters, the most a report can hold. Written into a web address, they would not fit.
+  const words = `${"Gwelais i'r gard ar goll: ŵ ŷ â ê î ô û. ".repeat(130).slice(0, 4999)}.`;
+  expect(words).toHaveLength(5000);
+
+  await page.goto(`/employer/placements/${placementId}/report`);
+  await fillReport(page, "Health and safety", words);
+  await page.getByRole("button", { name: "Send report" }).click();
+  await expect(page.getByRole("heading", { name: "Your report has been sent", level: 1 })).toBeVisible();
+  const reports = await reportsAbout(placementId);
+  expect(reports.map((report) => report.body)).toEqual([words]);
+  expect(page.url()).toContain(`sent=${String(reports[0]?.id)}`);
+  expect(await cardCalled(page, "What you sent").locator("span.whitespace-pre-wrap").textContent()).toBe(words);
+});
+
 test("when the college has not confirmed the student, the page says the college is not told", async ({ page }) => {
   const employer = await verifiedEmployer("report-unconfirmed");
   const college = await createCollege("report-unconfirmed", { name: "Refusing Test College" });
