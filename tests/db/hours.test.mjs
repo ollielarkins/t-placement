@@ -255,7 +255,8 @@ test('a confirmation carries no note, and a day is queried once until the studen
   assert.equal((await hoursRow(other)).review_note, 'Were you in that day?');
   assert.equal(await asked(), 1);
 
-  // Once the student sends the day again it can be queried again, or confirmed.
+  // Once the student sends the day again it can be queried again, and they are told again.
+  await rows(student, "update public.notifications set read_at = now() where read_at is null and kind = 'hours_queried'");
   await log(student, placement, 2, 6.5, 'I left early.');
   await query(id.a, other, 'Who signed you out?');
   assert.equal(await asked(), 2);

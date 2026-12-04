@@ -1,10 +1,10 @@
 // Notifications for new messages and for concerns: who is told, who is not, and that a
 // thread never piles up more than one unread notification per person.
 
-import { test } from 'node:test';
+import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  rows, count, ownerRows, rpc, overlap, daysFromToday,
+  rows, count, ownerRows, rpc, overlap, daysFromToday, forgetLimits,
   makeAdmin, makeCollege, makeCollegeStaff, makeStudent, joinOrganisation, makeVerifiedEmployer,
   makeLiveListing, threadOf,
 } from './helpers.mjs';
@@ -42,6 +42,9 @@ const selfFound = (student, extra = {}) => rpc(student, 'log_self_found_placemen
   p_role_title: 'Garage assistant', p_start_date: daysFromToday(10), p_end_date: daysFromToday(60),
   p_employer_name: 'Corner Garage', p_employer_email: 'garage@example.test', ...extra,
 });
+
+// The same people send many messages here, faster than the limit on messages allows.
+beforeEach(forgetLimits);
 
 test('setup: an employer, two colleges, students, an application and its thread', async () => {
   id.admin = await makeAdmin('notify-admin@example.test');
