@@ -14,22 +14,26 @@ import { getStudents, studentOr } from "./students";
 
 type Scope = { organisationId: string; listingId?: string };
 
-// How many applications there are in each status, for the tabs. With a listing, only that
-// listing's applications are counted.
-export async function countApplicationsByStatus(scope: Scope): Promise<Record<ApplicationStatus, number>> {
+// How many applications are in one status. With a listing, only that listing's
+// applications are counted. The tabs and the dashboard both count with this, so a number
+// on the dashboard is the number on the tab it leads to.
+export async function countApplications(scope: Scope, status: ApplicationStatus): Promise<number> {
   const supabase = await getClient();
+  let query = supabase
+    .from("applications")
+    .select("id, listing:listings!inner(employer_id)", { count: "exact", head: true })
+    .eq("listing.employer_id", scope.organisationId)
+    .eq("status", status);
+  if (scope.listingId) query = query.eq("listing_id", scope.listingId);
+  const { count, error } = await query;
+  if (error) throw new DataError("Counting applications", error);
+  return count ?? 0;
+}
+
+// How many applications there are in each status, for the tabs.
+export async function countApplicationsByStatus(scope: Scope): Promise<Record<ApplicationStatus, number>> {
   const counts = await Promise.all(
-    APPLICATION_STATUSES.map(async (status) => {
-      let query = supabase
-        .from("applications")
-        .select("id, listing:listings!inner(employer_id)", { count: "exact", head: true })
-        .eq("listing.employer_id", scope.organisationId)
-        .eq("status", status);
-      if (scope.listingId) query = query.eq("listing_id", scope.listingId);
-      const { count, error } = await query;
-      if (error) throw new DataError("Counting applications", error);
-      return [status, count ?? 0] as const;
-    }),
+    APPLICATION_STATUSES.map(async (status) => [status, await countApplications(scope, status)] as const),
   );
   return Object.fromEntries(counts) as Record<ApplicationStatus, number>;
 }

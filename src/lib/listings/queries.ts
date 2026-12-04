@@ -55,19 +55,21 @@ export type Listing = NonNullable<Awaited<ReturnType<typeof getListing>>>;
 
 // How many listings the organisation has in each status, for the tabs.
 export async function countListingsByStatus(organisationId: string): Promise<Record<ListingStatus, number>> {
-  const supabase = await getClient();
   const counts = await Promise.all(
-    LISTING_STATUSES.map(async (status) => {
-      const { count, error } = await supabase
-        .from("listings")
-        .select("id", { count: "exact", head: true })
-        .eq("employer_id", organisationId)
-        .eq("status", status);
-      if (error) throw new DataError("Counting listings", error);
-      return [status, count ?? 0] as const;
-    }),
+    LISTING_STATUSES.map(async (status) => [status, await countListings(organisationId, status)] as const),
   );
   return Object.fromEntries(counts) as Record<ListingStatus, number>;
+}
+
+// How many listings the organisation has in one status, or altogether when none is given.
+// The tabs and the dashboard both count with this.
+export async function countListings(organisationId: string, status?: ListingStatus): Promise<number> {
+  const supabase = await getClient();
+  let query = supabase.from("listings").select("id", { count: "exact", head: true }).eq("employer_id", organisationId);
+  if (status) query = query.eq("status", status);
+  const { count, error } = await query;
+  if (error) throw new DataError("Counting listings", error);
+  return count ?? 0;
 }
 
 // One page of the organisation's listings, newest first, each with how many applications

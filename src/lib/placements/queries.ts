@@ -15,28 +15,32 @@ import { NO_HOURS } from "./words";
 // rule alone. A placement a student found for themselves has no listing and no application
 // behind it, so nothing here assumes either.
 
+// How many placements are under one tab. The tabs and the dashboard both count with this,
+// so a number on the dashboard is the number on the tab it leads to.
+export async function countPlacementsUnder(organisationId: string, filter: PlacementFilter): Promise<number> {
+  const supabase = await getClient();
+  const statuses = statusesUnder(filter);
+  const { count, error } = statuses
+    ? await supabase
+        .from("placements")
+        .select("id", { count: "exact", head: true })
+        .eq("employer_id", organisationId)
+        .in("status", statuses)
+    : // Placements with at least one day of hours waiting. The inner join keeps only
+      // those, and each placement is counted once however many days are waiting.
+      await supabase
+        .from("placements")
+        .select("id, waiting:hours_logs!inner(id)", { count: "exact", head: true })
+        .eq("employer_id", organisationId)
+        .eq("waiting.status", "submitted");
+  if (error) throw new DataError("Counting placements", error);
+  return count ?? 0;
+}
+
 // How many placements are under each tab.
 export async function countPlacements(organisationId: string): Promise<Record<PlacementFilter, number>> {
-  const supabase = await getClient();
   const counts = await Promise.all(
-    PLACEMENT_FILTERS.map(async (filter) => {
-      const statuses = statusesUnder(filter);
-      const { count, error } = statuses
-        ? await supabase
-            .from("placements")
-            .select("id", { count: "exact", head: true })
-            .eq("employer_id", organisationId)
-            .in("status", statuses)
-        : // Placements with at least one day of hours waiting. The inner join keeps only
-          // those, and each placement is counted once however many days are waiting.
-          await supabase
-            .from("placements")
-            .select("id, waiting:hours_logs!inner(id)", { count: "exact", head: true })
-            .eq("employer_id", organisationId)
-            .eq("waiting.status", "submitted");
-      if (error) throw new DataError("Counting placements", error);
-      return [filter, count ?? 0] as const;
-    }),
+    PLACEMENT_FILTERS.map(async (filter) => [filter, await countPlacementsUnder(organisationId, filter)] as const),
   );
   return Object.fromEntries(counts) as Record<PlacementFilter, number>;
 }
