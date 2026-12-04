@@ -27,8 +27,9 @@ const notes = async (user, org) =>
   (await rows(user, 'select note from public.organisation_status_notes where organisation_id = $1', [org])).map((r) => r.note);
 const reasonOnRow = async (user, placement) =>
   (await rows(user, 'select status, status_reason from public.placements where id = $1', [placement]))[0];
+// What the student's side said at each step, oldest first.
 const decisions = (user, placement) =>
-  rows(user, 'select decided_by, reason from public.placement_decisions where placement_id = $1', [placement]);
+  rows(user, 'select status, decided_by, reason from public.placement_decisions where placement_id = $1 order by decided_at, status', [placement]);
 const settings = (user, college) => rows(user, 'select * from public.college_settings($1)', [college]);
 
 // A student of the college with an offer accepted on a new listing of an employer's (A's
@@ -156,7 +157,7 @@ test('a college\'s reason for refusing a placement is read by the student and th
     assert.deepEqual(await reasonOnRow(user, placement), { status: 'rejected', status_reason: null }, 'the employer read the college\'s reason');
     assert.deepEqual(await decisions(user, placement), []);
   }
-  const decision = [{ decided_by: id.tutor, reason: REFUSAL }];
+  const decision = [{ status: 'rejected', decided_by: id.tutor, reason: REFUSAL }];
   for (const user of [student, id.tutor, id.colleague, id.admin]) assert.deepEqual(await decisions(user, placement), decision);
   for (const user of [id.otherTutor, id.otherStudent, id.b, id.nobody]) assert.deepEqual(await decisions(user, placement), []);
 
@@ -179,7 +180,7 @@ test('nor is a note given with an approval, or a student\'s reason for cancellin
   assert.deepEqual(await reasonOnRow(id.a, approved.placement), { status: 'approved', status_reason: null });
   assert.deepEqual(await decisions(id.a, approved.placement), []);
   assert.deepEqual(await decisions(approved.student, approved.placement),
-    [{ decided_by: id.tutor, reason: 'Approved. Term time only, as we agreed with the student.' }]);
+    [{ status: 'approved', decided_by: id.tutor, reason: 'Approved. Term time only, as we agreed with the student.' }]);
 
   const cancelled = await waiting('cancelled@oneside.example.test');
   await rpc(cancelled.student, 'set_placement_status', {
@@ -187,28 +188,70 @@ test('nor is a note given with an approval, or a student\'s reason for cancellin
   });
   assert.deepEqual(await reasonOnRow(id.a, cancelled.placement), { status: 'cancelled', status_reason: null }, 'the employer read the student\'s reason');
   assert.deepEqual(await decisions(id.a, cancelled.placement), []);
-  const decision = [{ decided_by: cancelled.student, reason: 'I am moving in with my dad in another town.' }];
+  const decision = [{ status: 'cancelled', decided_by: cancelled.student, reason: 'I am moving in with my dad in another town.' }];
   assert.deepEqual(await decisions(cancelled.student, cancelled.placement), decision);
   assert.deepEqual(await decisions(id.tutor, cancelled.placement), decision);
 
   // No reason given: who cancelled is still on record.
   const quiet = await waiting('quiet@oneside.example.test');
   await rpc(quiet.student, 'set_placement_status', { p_placement_id: quiet.placement, p_status: 'cancelled' });
-  assert.deepEqual(await decisions(id.tutor, quiet.placement), [{ decided_by: quiet.student, reason: null }]);
+  assert.deepEqual(await decisions(id.tutor, quiet.placement), [{ status: 'cancelled', decided_by: quiet.student, reason: null }]);
 });
 
-test('a reason for pausing or ending a placement is still read by both sides', async () => {
+test('an employer\'s reason for pausing or ending a placement is read by both sides', async () => {
   const { student, placement } = await waiting('paused@oneside.example.test');
   await rpc(id.tutor, 'decide_placement', { p_placement_id: placement, p_approve: true, p_reason: 'A note for the student.' });
   await rpc(id.a, 'set_placement_status', { p_placement_id: placement, p_status: 'in_progress' });
-  await rpc(id.a, 'set_placement_status', { p_placement_id: placement, p_status: 'paused', p_reason: 'The workshop is closed for two weeks.' });
+  await rpc(id.a, 'set_placement_status', { p_placement_id: placement, p_status: 'paused', p_reason: '  The workshop is closed for two weeks. ' });
   for (const user of [student, id.tutor, id.a, id.memberOfA]) {
     assert.deepEqual(await reasonOnRow(user, placement), { status: 'paused', status_reason: 'The workshop is closed for two weeks.' });
   }
-  await rpc(id.tutor, 'set_placement_status', { p_placement_id: placement, p_status: 'ended_early', p_reason: 'The student has left the course.' });
-  assert.deepEqual(await reasonOnRow(id.a, placement), { status: 'ended_early', status_reason: 'The student has left the course.' });
-  // The college's note from the approval stayed between the college and the student.
-  assert.deepEqual(await decisions(student, placement), [{ decided_by: id.tutor, reason: 'A note for the student.' }]);
+  // The employer's own steps are not written down a second time for the student's side.
+  const approval = { status: 'approved', decided_by: id.tutor, reason: 'A note for the student.' };
+  assert.deepEqual(await decisions(student, placement), [approval]);
+
+  // Started again without a reason: the reason for the pause does not stay on the placement.
+  await rpc(id.memberOfA, 'set_placement_status', { p_placement_id: placement, p_status: 'in_progress' });
+  assert.deepEqual(await reasonOnRow(id.a, placement), { status: 'in_progress', status_reason: null }, 'the old reason stayed on the placement');
+
+  await rpc(id.a, 'set_placement_status', { p_placement_id: placement, p_status: 'ended_early', p_reason: 'We have closed the workshop for good.' });
+  for (const user of [student, id.tutor, id.a]) {
+    assert.deepEqual(await reasonOnRow(user, placement), { status: 'ended_early', status_reason: 'We have closed the workshop for good.' });
+  }
+  assert.deepEqual(await decisions(student, placement), [approval]);
+  assert.deepEqual(await decisions(id.a, placement), []);
+});
+
+test('a college\'s reason for pausing or ending a placement is not read by the employer', async () => {
+  const { student, placement } = await waiting('unsafe@oneside.example.test');
+  await rpc(id.tutor, 'decide_placement', { p_placement_id: placement, p_approve: true });
+  await rpc(id.a, 'set_placement_status', { p_placement_id: placement, p_status: 'in_progress' });
+
+  const why = 'The student has told us they do not feel safe with their supervisor.';
+  await rpc(id.colleague, 'set_placement_status', { p_placement_id: placement, p_status: 'paused', p_reason: why });
+  for (const user of [id.a, id.memberOfA]) {
+    assert.deepEqual(await reasonOnRow(user, placement), { status: 'paused', status_reason: null }, 'the employer read the college\'s reason for the pause');
+    assert.deepEqual(await decisions(user, placement), []);
+  }
+  const approved = { status: 'approved', decided_by: id.tutor, reason: null };
+  const paused = { status: 'paused', decided_by: id.colleague, reason: why };
+  for (const user of [student, id.tutor, id.colleague, id.admin]) assert.deepEqual(await decisions(user, placement), [approved, paused]);
+  // The employer still sees that the placement is paused, and that the college paused it.
+  assert.deepEqual(await rows(id.a, 'select status, paused_by_side from public.placements where id = $1', [placement]),
+    [{ status: 'paused', paused_by_side: 'college' }]);
+  await assert.rejects(ownerRows("update public.placements set status_reason = 'Written the old way' where id = $1", [placement]),
+    refused('23514', /placements_college_pause_reason_kept_elsewhere/));
+
+  // The college starts it again and later ends it: who did it is on record for the
+  // student's side, and none of the college's words reach the employer.
+  await rpc(id.tutor, 'set_placement_status', { p_placement_id: placement, p_status: 'in_progress' });
+  await rpc(id.tutor, 'set_placement_status', { p_placement_id: placement, p_status: 'ended_early', p_reason: 'The student is moving to another employer.' });
+  assert.deepEqual(await reasonOnRow(id.a, placement), { status: 'ended_early', status_reason: null }, 'the employer read the college\'s reason for ending it');
+  assert.deepEqual(await decisions(student, placement), [
+    approved, paused,
+    { status: 'in_progress', decided_by: id.tutor, reason: null },
+    { status: 'ended_early', decided_by: id.tutor, reason: 'The student is moving to another employer.' },
+  ]);
   assert.deepEqual(await decisions(id.a, placement), []);
 });
 
