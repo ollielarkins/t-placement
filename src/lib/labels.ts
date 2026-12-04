@@ -124,6 +124,15 @@ export const REPORT_CATEGORIES: Record<Enums["report_category"], string> = {
   other: "Something else",
 };
 
+// The same categories inside a sentence: "a concern about health and safety".
+export const REPORT_CATEGORIES_IN_A_SENTENCE: Record<Enums["report_category"], string> = {
+  safeguarding: "safeguarding",
+  conduct: "behaviour or conduct",
+  health_and_safety: "health and safety",
+  listing: "a listing",
+  other: "something else",
+};
+
 export const REMOTE_MODES: Record<Enums["remote_mode"], string> = {
   on_site: "On site",
   hybrid: "Partly on site, partly remote",
