@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import {
-  as, asOwner, rows, count, ownerRows, rpc, call, overlap, refused, daysFromToday,
+  as, asOwner, rows, count, ownerRows, rpc, overlap, refused, daysFromToday,
   makeAdmin, makeCollege, makeStudent, makeEmployer, joinOrganisation,
   uploadDocument, setSafeguardingLead, makeVerifiable, setOrganisationStatus, verifyEmployer,
   employerVersions, verifyCall,

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import {
   rows, ownerRows, rpc, call, overlap, refused,
-  createUser, makeAdmin, makeCollege, makeStudent, makeEmployer, makeVerifiedEmployer, joinOrganisation as join,
+  createUser, makeAdmin, makeCollege, makeStudent, makeVerifiedEmployer, joinOrganisation as join,
 } from './helpers.mjs';
 
 const id = {};
