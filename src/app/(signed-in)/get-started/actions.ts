@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/session";
 import { userMessage } from "@/lib/errors";
@@ -37,5 +38,8 @@ export async function createOrganisation(_state: FormState, formData: FormData):
     await supabase.from("organisations").update(coordinates).eq("id", created.data);
   }
 
+  // The person now belongs to an organisation, so the menu and every page they have
+  // already looked at are out of date.
+  revalidatePath("/", "layout");
   redirect("/employer?notice=organisation-created");
 }

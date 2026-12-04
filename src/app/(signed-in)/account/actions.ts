@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth/session";
@@ -23,6 +24,9 @@ export async function saveMyDetails(_state: FormState, formData: FormData): Prom
   if (saved.error) return formError(userMessage(saved.error), formData);
   if (saved.data.length === 0) return formError(userMessage(null), formData);
 
+  // Other pages greet the person by name, and the browser keeps pages to show again when
+  // someone goes back. They are thrown away, so they are read afresh.
+  revalidatePath("/", "layout");
   redirect("/account?notice=details-saved");
 }
 

@@ -1,5 +1,7 @@
 "use server";
 
+import type { Route } from "next";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireEmployer } from "@/lib/auth/session";
 import { isUuid } from "@/lib/documents/files";
@@ -31,6 +33,14 @@ const INVITATION_GONE = "That invitation no longer exists. It may have been canc
 const NOT_IN_TEAM = "That person is not in your organisation.";
 const NOBODY_REMOVED = "Nobody was removed. That person may have left already. Go back to the team and check.";
 
+// Where every change to the team ends. The pages the browser has kept show the team, its
+// invitations and the dashboard's first steps as they were; they are thrown away first, so
+// the back button shows them as they now are.
+function changedGoTo(href: Route): never {
+  revalidatePath("/", "layout");
+  redirect(href);
+}
+
 // Makes an invitation for one email address. No email is sent yet: the team page then
 // shows the link for the admin to pass on. A new invitation to the same address replaces
 // the old one, so only the newest link works.
@@ -56,7 +66,7 @@ export async function inviteSomeone(_state: FormState, formData: FormData): Prom
       : formError(message, formData);
   }
 
-  redirect(teamHref({ invited: invited.data }));
+  changedGoTo(teamHref({ invited: invited.data }));
 }
 
 // Withdraws an invitation nobody has accepted, so its link stops working. The form is on a
@@ -83,7 +93,7 @@ export async function cancelInvitation(_state: FormState, formData: FormData): P
   const { error } = await supabase.rpc("cancel_invitation", { p_invitation_id: invitationId });
   if (error) return formError(userMessage(error));
 
-  redirect(teamHref({ notice: "invitation-cancelled" }));
+  changedGoTo(teamHref({ notice: "invitation-cancelled" }));
 }
 
 // Makes a colleague an admin or a plain member. The database refuses a change to your own
@@ -106,7 +116,7 @@ export async function changeRole(_state: FormState, formData: FormData): Promise
   });
   if (error) return formError(userMessage(error), formData);
 
-  redirect(teamHref({ notice: "role-saved" }));
+  changedGoTo(teamHref({ notice: "role-saved" }));
 }
 
 // Removes a colleague from the organisation. Their account stays, with no organisation.
@@ -132,5 +142,5 @@ export async function removeMember(_state: FormState, formData: FormData): Promi
   if (removed.error) return formError(userMessage(removed.error));
   if (removed.data.length === 0) return formError(NOBODY_REMOVED);
 
-  redirect(teamHref({ notice: "member-removed" }));
+  changedGoTo(teamHref({ notice: "member-removed" }));
 }

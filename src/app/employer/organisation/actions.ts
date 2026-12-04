@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireEmployer } from "@/lib/auth/session";
 import { userMessage } from "@/lib/errors";
@@ -57,6 +58,9 @@ export async function saveOrganisation(_state: FormState, formData: FormData): P
   if (savedEmployer.error) return formError(userMessage(savedEmployer.error), formData);
   if (savedEmployer.data.length === 0) return formError(ADMINS_ONLY, formData);
 
+  // The organisation's name is in the header of every page, and the browser keeps pages to
+  // show again when someone goes back. They are thrown away, so they are read afresh.
+  revalidatePath("/", "layout");
   redirect("/employer/organisation?notice=organisation-saved");
 }
 

@@ -1,5 +1,6 @@
 "use server";
 
+import type { Route } from "next";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { canDecide, DECISION_STATUS, STATUS_CHANGED, statusFrom, type Decision } from "@/lib/admin/decisions";
@@ -21,6 +22,14 @@ import { createClient, type ServerClient } from "@/lib/supabase/server";
 
 // Shown when a form arrives without the hidden answers our pages put in it.
 const OUT_OF_DATE = "This form is out of date. Go back to the employer's page and try again.";
+
+// Where every decision and every document check ends. The pages the browser has kept show
+// the queue, its counts and the employer as they were; they are thrown away first, so the
+// back button shows them as they now are.
+function changedGoTo(href: Route): never {
+  revalidatePath("/", "layout");
+  redirect(href);
+}
 
 // Refuses a decision that was made on an out-of-date page: another admin has changed the
 // employer's status since, or the decision does not apply to the status it has now.
@@ -63,7 +72,7 @@ export async function verifyEmployerAction(_state: FormState, formData: FormData
     revalidatePath(employerHref(organisationId));
     return formError(refusal);
   }
-  redirect(employerHref(organisationId, "employer-verified"));
+  changedGoTo(employerHref(organisationId, "employer-verified"));
 }
 
 const refusalOf = (result: { ok: true } | { ok: false; message: string }) => (result.ok ? null : result.message);
@@ -98,7 +107,7 @@ async function decideWithReason(decision: "reject" | "suspend", formData: FormDa
   });
   if (error) return formError(userMessage(error), formData);
 
-  redirect(employerHref(organisationId, decision === "reject" ? "employer-rejected" : "employer-suspended"));
+  changedGoTo(employerHref(organisationId, decision === "reject" ? "employer-rejected" : "employer-suspended"));
 }
 
 // Marks one document as checked. For insurance the admin confirms or corrects the date it
@@ -123,5 +132,5 @@ export async function checkDocumentAction(_state: FormState, formData: FormData)
   const { error } = await supabase.rpc("admin_check_document", { p_document_id: documentId, p_expires_on: expiresOn });
   if (error) return formError(userMessage(error), formData);
 
-  redirect(employerHref(found.data.organisation_id, "document-checked"));
+  changedGoTo(employerHref(found.data.organisation_id, "document-checked"));
 }

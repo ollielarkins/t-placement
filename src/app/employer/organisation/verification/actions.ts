@@ -18,6 +18,14 @@ import { createClient } from "@/lib/supabase/server";
 // again; where it would let any member through (uploading and deleting documents), this
 // refusal is the rule.
 
+// Where every change on the checks pages ends. The pages the browser has kept show the
+// checklist, the organisation's card and the dashboard's first steps as they were; they are
+// thrown away first, so the back button shows them as they now are.
+function changedGoTo(notice: string): never {
+  revalidatePath("/", "layout");
+  redirect(`/employer/organisation/verification?notice=${notice}`);
+}
+
 const ADMINS_ONLY = {
   lead: "Only your organisation's admins can change the safeguarding lead.",
   upload: "Only your organisation's admins can upload documents.",
@@ -42,7 +50,7 @@ export async function saveSafeguardingLead(_state: FormState, formData: FormData
   if (saved.error) return formError(userMessage(saved.error), formData);
   if (saved.data.length === 0) return formError(ADMINS_ONLY.lead, formData);
 
-  redirect("/employer/organisation/verification?notice=safeguarding-lead-saved");
+  changedGoTo("safeguarding-lead-saved");
 }
 
 export async function uploadInsurance(_state: FormState, formData: FormData): Promise<FormState> {
@@ -83,11 +91,7 @@ async function upload(kind: "insurance" | "risk_assessment", formData: FormData)
       : formError(message, formData);
   }
 
-  redirect(
-    kind === "insurance"
-      ? "/employer/organisation/verification?notice=insurance-uploaded"
-      : "/employer/organisation/verification?notice=risk-assessment-uploaded",
-  );
+  changedGoTo(kind === "insurance" ? "insurance-uploaded" : "risk-assessment-uploaded");
 }
 
 // Deletes a document that has not been checked yet. The form is on a confirmation page of
@@ -102,7 +106,7 @@ export async function deleteDocumentAction(_state: FormState, formData: FormData
   const result = await deleteDocument(await createClient(), organisation.id, documentId);
   if (!result.ok) return formError(DELETE_MESSAGES[result.reason]);
 
-  redirect("/employer/organisation/verification?notice=document-deleted");
+  changedGoTo("document-deleted");
 }
 
 // After a rejection: the organisation's admin has changed what the reason asked for and
@@ -115,7 +119,5 @@ export async function askToBeCheckedAgain(): Promise<FormState> {
   const { error } = await supabase.rpc("resubmit_organisation", { p_organisation_id: organisation.id });
   if (error) return formError(userMessage(error));
 
-  // The line under the page header shows the status on every employer page.
-  revalidatePath("/employer", "layout");
-  redirect("/employer/organisation/verification?notice=sent-for-checking");
+  changedGoTo("sent-for-checking");
 }
