@@ -123,6 +123,22 @@ export async function notificationsFor(userId: string, kind: string): Promise<{ 
   return { total: rows.length, unread: rows.filter((row) => row.read_at === null).length };
 }
 
+// Everyone who was sent a notification about one report, each with their role. Counting a
+// T-Placement admin's notifications would not do: every admin is told of every report, and
+// other tests are sending reports at the same moment.
+export async function toldOfReport(reportId: string): Promise<{ userId: string; role: string }[]> {
+  const { data, error } = await adminClient()
+    .from("notifications")
+    .select("user_id, profile:profiles(role)")
+    .eq("kind", "report_raised")
+    .eq("payload->>report_id", reportId);
+  if (error) throw new Error(`Could not read who was told of the report: ${error.message}`);
+  return (data as unknown as { user_id: string; profile: { role: string } | null }[]).map((row) => ({
+    userId: row.user_id,
+    role: row.profile?.role ?? "unknown",
+  }));
+}
+
 // How many unread notifications a person has: the number beside "Notifications" in the header.
 export async function unreadCount(userId: string): Promise<number> {
   const { count, error } = await adminClient()
