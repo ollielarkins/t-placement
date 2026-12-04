@@ -128,7 +128,7 @@ test("a message has to say something and fit in 5,000 characters", async ({ page
   expect(await messagesOn(threadId)).toEqual([{ sender_id: employer.id, body: longest }]);
 });
 
-test("a thread can still be read and written to when the application is over", async ({ page }) => {
+test("once an application is over its conversation can be read but not added to", async ({ page }) => {
   const employer = await verifiedEmployer("message-after");
   const college = await createCollege("message-after");
   const listingId = await publishListing(employer, { places: 2 });
@@ -142,20 +142,54 @@ test("a thread can still be read and written to when the application is over", a
   await withdrawApplication(withdrawn, withdrawnId);
   await signIn(page, employer.email);
 
-  for (const [applicationId, earlier, reply] of [
-    [rejectedId, "Could you tell me what I could improve?", "Practise reading wiring diagrams. Good luck."],
-    [withdrawnId, "Sorry, I have found another placement.", "No problem. All the best with it."],
+  for (const [applicationId, earlier, why] of [
+    [
+      rejectedId,
+      "Could you tell me what I could improve?",
+      "You told the student this application was not successful, so no more messages can be sent.",
+    ],
+    [
+      withdrawnId,
+      "Sorry, I have found another placement.",
+      "The student withdrew this application, so no more messages can be sent.",
+    ],
   ] as const) {
     await page.goto(`/employer/applications/${applicationId}`);
     const card = messagesCard(page);
     await expect(card.getByRole("listitem")).toHaveCount(1);
     await expect(card.getByRole("listitem")).toContainText(earlier);
-    await card.getByLabel("Your message").fill(reply);
-    await card.getByRole("button", { name: "Send message" }).click();
-    await expect(card.getByRole("status")).toContainText("Your message has been sent.");
-    await expect(card.getByRole("listitem")).toHaveCount(2);
-    expect((await messagesOn(await threadFor({ applicationId }))).at(-1)).toEqual({ sender_id: employer.id, body: reply });
+    await expect(card.getByText("This conversation is closed")).toBeVisible();
+    await expect(card.getByText(why)).toBeVisible();
+    await expect(card.getByText("The student's college can still read it.")).toBeVisible();
+    // Nothing to write in and nothing to press.
+    await expect(card.getByRole("textbox")).toHaveCount(0);
+    await expect(card.getByRole("button")).toHaveCount(0);
   }
+});
+
+test("a message written before the application closed is refused, and what was typed is kept", async ({ page }) => {
+  const employer = await verifiedEmployer("message-closing");
+  const college = await createCollege("message-closing");
+  const student = await createStudent(college, "Alex Student");
+  const applicationId = await applyTo(student, await publishListing(employer));
+  const threadId = await threadFor({ applicationId });
+  await signIn(page, employer.email);
+
+  await page.goto(`/employer/applications/${applicationId}`);
+  const card = messagesCard(page);
+  await card.getByLabel("Your message").fill("Are you free to come in on Tuesday?");
+  // The student withdraws while the employer is still writing.
+  await withdrawApplication(student, applicationId);
+  await card.getByRole("button", { name: "Send message" }).click();
+  await expect(alertSaying(page, "This conversation is closed.")).toBeVisible();
+  await expect(card.getByLabel("Your message")).toHaveValue("Are you free to come in on Tuesday?");
+  expect(await messagesOn(threadId)).toEqual([]);
+  expect(await notificationsFor(student.id, "message_received")).toEqual({ total: 0, unread: 0 });
+
+  // Opened again, the page says why and has no box.
+  await page.goto(`/employer/applications/${applicationId}`);
+  await expect(card.getByText("The student withdrew this application, so no more messages can be sent.")).toBeVisible();
+  await expect(card.getByRole("textbox")).toHaveCount(0);
 });
 
 test("a long thread shows the latest messages first, with the rest one link away", async ({ page }) => {

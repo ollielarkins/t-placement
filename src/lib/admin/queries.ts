@@ -64,14 +64,15 @@ export async function listEmployers(status: VerificationStatus, page: number) {
 export type QueueEmployer = Awaited<ReturnType<typeof listEmployers>>["employers"][number];
 
 // Everything about one employer that the decision needs. Null for an id that is not an
-// employer's.
+// employer's. The two updated_at values come from the same read as the details, so they
+// are the versions of exactly what the page shows (see src/lib/admin/verify.ts).
 export async function getEmployer(organisationId: string) {
   const supabase = await getClient();
   return rowOf(
     await supabase
       .from("organisations")
       .select(
-        "id, name, status, status_note, verified_at, created_at, address_line1, address_line2, town, postcode, region, website, employer:employers(sector, size_band, companies_house_number, charity_number, safeguarding_lead_name, safeguarding_lead_email, safeguarding_lead_phone)",
+        "id, name, status, status_note, verified_at, created_at, updated_at, address_line1, address_line2, town, postcode, region, website, employer:employers(updated_at, sector, size_band, companies_house_number, charity_number, safeguarding_lead_name, safeguarding_lead_email, safeguarding_lead_phone)",
       )
       .eq("id", organisationId)
       .eq("type", "employer")

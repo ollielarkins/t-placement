@@ -1,7 +1,23 @@
+import type { ApplicationStatus } from "@/lib/applications/filters";
 import { instantOf } from "@/lib/applications/merge";
 
-// Wording and sorting for the list of conversations on the messages page. Nothing here
-// reads the database, so all of it is unit-tested.
+// Wording for a conversation, and wording and sorting for the list of conversations on
+// the messages page. Nothing here reads the database, so all of it is unit-tested.
+
+// Once an application is over, nobody at the employer, the student or the college can add
+// to its conversation: the database refuses, so that nobody goes on writing to a student
+// who was turned down or who withdrew. This is why, in a sentence for the employer, or
+// null while the conversation is still open. Everyone who could read it still can.
+export function whyClosed(status: ApplicationStatus): string | null {
+  switch (status) {
+    case "rejected":
+      return "You told the student this application was not successful, so no more messages can be sent.";
+    case "withdrawn":
+      return "The student withdrew this application, so no more messages can be sent.";
+    default:
+      return null;
+  }
+}
 
 // What a conversation is about. Every application has one thread and every placement has
 // another; `title` is the listing's title or the placement's role.

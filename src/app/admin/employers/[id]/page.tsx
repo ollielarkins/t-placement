@@ -7,7 +7,7 @@ import { checkDocumentHref, queueHref } from "@/lib/admin/links";
 import { ADMIN_NOTICES } from "@/lib/admin/notices";
 import { stillNeeded, whatIsProvided } from "@/lib/admin/provided";
 import { getEmployer, listMembers } from "@/lib/admin/queries";
-import { detailsToCheck } from "@/lib/admin/verify";
+import { versionsOf } from "@/lib/admin/verify";
 import { requireAdmin } from "@/lib/auth/session";
 import { londonDate } from "@/lib/documents/checklist";
 import { isUuid } from "@/lib/documents/files";
@@ -172,7 +172,7 @@ export default async function AdminEmployerPage({ params, searchParams }: PagePr
             <Decision
               organisationId={organisation.id}
               status={organisation.status}
-              seen={detailsToCheck(organisation)}
+              seen={versionsOf(organisation)}
               needed={stillNeeded(provided)}
             />
           </div>

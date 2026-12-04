@@ -195,6 +195,24 @@ export async function setOrganisationStatus(
   note?: string,
 ) {
   const client = await actingAs(admin);
+  if (status === "verified") {
+    // An employer is verified against the details the admin has just read: the database
+    // is given the two versions it saw and refuses if either has changed since.
+    const seen = await done(
+      "Could not read the employer",
+      client.from("organisations").select("updated_at, employer:employers(updated_at)").eq("id", organisationId).single(),
+    );
+    const { updated_at: organisationVersion, employer } = seen as { updated_at: string; employer: { updated_at: string } | null };
+    await done(
+      "Could not mark the organisation verified",
+      client.rpc("admin_verify_employer", {
+        p_organisation_id: organisationId,
+        p_organisation_version: organisationVersion,
+        p_employer_version: employer?.updated_at,
+      }),
+    );
+    return;
+  }
   await done(
     `Could not mark the organisation ${status}`,
     client.rpc("admin_set_organisation_status", { p_organisation_id: organisationId, p_status: status, p_note: note }),

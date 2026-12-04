@@ -1,104 +1,80 @@
 import { describe, expect, it } from "vitest";
 import {
   DETAILS_CHANGED,
-  detailsToCheck,
-  sameDetails,
-  SEEN_FIELDS,
-  seenDetailsFrom,
-  seenFieldName,
+  seenVersionsFrom,
+  VERSION_FIELDS,
   verifyEmployer,
-  type SeenDetails,
+  versionsOf,
+  type SeenVersions,
 } from "@/lib/admin/verify";
 import type { ServerClient } from "@/lib/supabase/server";
 
-const organisation = {
-  name: "Test Engineering Ltd",
-  employer: {
-    companies_house_number: "01234567",
-    charity_number: null,
-    safeguarding_lead_name: "Jo Safeguard",
-    safeguarding_lead_email: "jo@example.test",
-  },
+// Two times as the database writes them, to the microsecond.
+const shown: SeenVersions = {
+  organisation: "2026-12-04T05:15:06.123456+00:00",
+  employer: "2026-12-03T22:41:09.000001+00:00",
 };
 
-const shown: SeenDetails = {
-  name: "Test Engineering Ltd",
-  companies_house_number: "01234567",
-  charity_number: "",
-  safeguarding_lead_name: "Jo Safeguard",
-  safeguarding_lead_email: "jo@example.test",
-};
-
-const formWith = (details: Partial<SeenDetails>) => {
+const formWith = (versions: Partial<SeenVersions>) => {
   const form = new FormData();
-  for (const [field, value] of Object.entries(details)) form.set(`seen_${field}`, value);
+  if (versions.organisation !== undefined) form.set("seen_organisation_version", versions.organisation);
+  if (versions.employer !== undefined) form.set("seen_employer_version", versions.employer);
   return form;
 };
 
-describe("the details an admin vouches for when verifying", () => {
-  it("are the name, both numbers and the safeguarding lead", () => {
-    expect(SEEN_FIELDS).toEqual(["name", "companies_house_number", "charity_number", "safeguarding_lead_name", "safeguarding_lead_email"]);
-    expect(detailsToCheck(organisation)).toEqual(shown);
+describe("the versions of the details an admin vouches for when verifying", () => {
+  it("are when the organisation and the employer's own details were last changed", () => {
+    expect(versionsOf({ updated_at: shown.organisation, employer: { updated_at: shown.employer } })).toEqual(shown);
   });
 
-  it("write a missing answer as an empty one", () => {
-    expect(detailsToCheck({ name: "Solo Trader", employer: null })).toEqual({
-      name: "Solo Trader",
-      companies_house_number: "",
-      charity_number: "",
-      safeguarding_lead_name: "",
-      safeguarding_lead_email: "",
-    });
+  it("are missing for an organisation with no employer details", () => {
+    expect(versionsOf({ updated_at: shown.organisation, employer: null })).toBeNull();
   });
 
-  it("travel in the form and come back as they were sent", () => {
-    expect(seenFieldName("charity_number")).toBe("seen_charity_number");
-    expect(seenDetailsFrom(formWith(shown))).toEqual(shown);
+  it("travel in two hidden fields and come back letter for letter", () => {
+    expect(VERSION_FIELDS).toEqual({ organisation: "seen_organisation_version", employer: "seen_employer_version" });
+    expect(seenVersionsFrom(formWith(shown))).toEqual(shown);
   });
 
-  it("are refused when the form does not carry all of them", () => {
-    const allButOne = Object.fromEntries(Object.entries(shown).filter(([field]) => field !== "charity_number"));
-    expect(seenDetailsFrom(formWith(allButOne))).toBeNull();
-    expect(seenDetailsFrom(new FormData())).toBeNull();
+  it("keep every digit the database wrote, which a JavaScript date would not", () => {
+    const seen = seenVersionsFrom(formWith(shown));
+    expect(seen?.organisation).toBe("2026-12-04T05:15:06.123456+00:00");
+    expect(new Date(shown.organisation).toISOString()).toBe("2026-12-04T05:15:06.123Z");
+  });
+
+  it.each([
+    "2026-12-04T05:15:06+00:00",
+    "2026-12-04T05:15:06.1+00:00",
+    "2026-12-04T05:15:06.123456Z",
+    "2026-06-04T06:15:06.123456+01:00",
+    "2026-12-04T05:15:06.123456+00",
+  ])("accept %s, as the database may write a time", (version) => {
+    expect(seenVersionsFrom(formWith({ ...shown, employer: version }))).toEqual({ ...shown, employer: version });
+  });
+
+  it("are refused when the form does not carry both", () => {
+    expect(seenVersionsFrom(new FormData())).toBeNull();
+    expect(seenVersionsFrom(formWith({ organisation: shown.organisation }))).toBeNull();
+    expect(seenVersionsFrom(formWith({ employer: shown.employer }))).toBeNull();
     const withFile = formWith(shown);
-    withFile.set("seen_name", new File(["x"], "name.txt"));
-    expect(seenDetailsFrom(withFile)).toBeNull();
+    withFile.set("seen_employer_version", new File(["x"], "version.txt"));
+    expect(seenVersionsFrom(withFile)).toBeNull();
   });
+
+  it.each(["", "now", "2026-12-04", "2026-12-04 05:15:06+00", "2026-12-04T05:15:06.1234567+00:00", "infinity", "2026-12-04T05:15:06.123456+00:00; drop"])(
+    "are refused when one is %j, which is not a time the database wrote",
+    (version) => {
+      expect(seenVersionsFrom(formWith({ ...shown, organisation: version }))).toBeNull();
+      expect(seenVersionsFrom(formWith({ ...shown, employer: version }))).toBeNull();
+    },
+  );
 });
 
-describe("comparing what the admin saw with what is there now", () => {
-  it("passes when nothing has changed", () => {
-    expect(sameDetails(shown, detailsToCheck(organisation))).toBe(true);
-  });
-
-  it.each(SEEN_FIELDS)("notices a change to %s", (field) => {
-    expect(sameDetails(shown, { ...shown, [field]: `${shown[field]}x` })).toBe(false);
-  });
-
-  it("notices a detail that was added or taken away", () => {
-    expect(sameDetails(shown, { ...shown, charity_number: "1234567" })).toBe(false);
-    expect(sameDetails(shown, { ...shown, companies_house_number: "" })).toBe(false);
-  });
-
-  it("treats a different capital letter or an extra space as a change", () => {
-    expect(sameDetails(shown, { ...shown, name: "Test engineering Ltd" })).toBe(false);
-    expect(sameDetails(shown, { ...shown, safeguarding_lead_email: "Jo@example.test" })).toBe(false);
-    expect(sameDetails(shown, { ...shown, name: "Test Engineering Ltd " })).toBe(false);
-  });
-
-  it("does not mind how a browser writes a line break", () => {
-    expect(sameDetails({ ...shown, name: "Two\r\nLines" }, { ...shown, name: "Two\nLines" })).toBe(true);
-  });
-});
-
-// A stand-in for the database client: it answers the one read and the one call that
-// verifyEmployer makes, and remembers whether the call was made.
-function fakeClient(current: typeof organisation | null, rpcError: { code: string; message: string } | null = null) {
+// A stand-in for the database client: it answers the one call that verifyEmployer makes
+// and remembers it.
+function fakeClient(rpcError: { code: string; message: string } | null = null) {
   const calls: { name: string; args: unknown }[] = [];
-  const read = { data: current, error: null };
-  const query = { select: () => query, eq: () => query, maybeSingle: async () => read };
   const client = {
-    from: () => query,
     rpc: async (name: string, args: unknown) => {
       calls.push({ name, args });
       return { data: null, error: rpcError };
@@ -110,37 +86,38 @@ function fakeClient(current: typeof organisation | null, rpcError: { code: strin
 const ORGANISATION_ID = "0b0f6a3e-8b5e-4c1c-9d3a-2f6a1b7c9e10";
 
 describe("verifying an employer", () => {
-  it("marks it verified when the details are the ones the admin was shown", async () => {
-    const { client, calls } = fakeClient(organisation);
+  it("asks the database to verify exactly what the admin was shown, in one call", async () => {
+    const { client, calls } = fakeClient();
     expect(await verifyEmployer(client, ORGANISATION_ID, shown)).toEqual({ ok: true });
     expect(calls).toEqual([
-      { name: "admin_set_organisation_status", args: { p_organisation_id: ORGANISATION_ID, p_status: "verified" } },
+      {
+        name: "admin_verify_employer",
+        args: {
+          p_organisation_id: ORGANISATION_ID,
+          p_organisation_version: "2026-12-04T05:15:06.123456+00:00",
+          p_employer_version: "2026-12-03T22:41:09.000001+00:00",
+        },
+      },
     ]);
   });
 
-  it("refuses, and changes nothing, when a detail has changed since", async () => {
-    const renamed = { ...organisation, name: "Another Name Ltd" };
-    const { client, calls } = fakeClient(renamed);
+  it("passes on the database's message when a detail has changed since", async () => {
+    const { client } = fakeClient({ code: "P0001", message: DETAILS_CHANGED });
     expect(await verifyEmployer(client, ORGANISATION_ID, shown)).toEqual({ ok: false, message: DETAILS_CHANGED });
     expect(DETAILS_CHANGED).toBe("These details changed after you opened this page. Check them again.");
-    expect(calls).toEqual([]);
   });
 
-  it("refuses when the safeguarding lead's email address has changed", async () => {
-    const { client, calls } = fakeClient({ ...organisation, employer: { ...organisation.employer, safeguarding_lead_email: "someone.else@example.test" } });
-    expect(await verifyEmployer(client, ORGANISATION_ID, shown)).toEqual({ ok: false, message: DETAILS_CHANGED });
-    expect(calls).toEqual([]);
-  });
-
-  it("refuses when there is no such employer", async () => {
-    const { client, calls } = fakeClient(null);
-    expect(await verifyEmployer(client, ORGANISATION_ID, shown)).toEqual({ ok: false, message: "Organisation not found." });
-    expect(calls).toEqual([]);
-  });
-
-  it("passes on the database's message when it refuses", async () => {
+  it("passes on the database's message when something is still needed", async () => {
     const message = "This employer cannot be verified yet. It still needs: a checked risk assessment.";
-    const { client } = fakeClient(organisation, { code: "P0001", message });
+    const { client } = fakeClient({ code: "P0001", message });
     expect(await verifyEmployer(client, ORGANISATION_ID, shown)).toEqual({ ok: false, message });
+  });
+
+  it("says the person is not allowed when the database says so in its own words", async () => {
+    const { client } = fakeClient({ code: "42501", message: "permission denied for function admin_verify_employer" });
+    expect(await verifyEmployer(client, ORGANISATION_ID, shown)).toEqual({
+      ok: false,
+      message: "You do not have permission to do that.",
+    });
   });
 });

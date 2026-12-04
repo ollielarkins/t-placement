@@ -15,6 +15,7 @@ import { APPLICATION_STATUS, LISTING_STATUS } from "@/lib/labels";
 import { listingLink } from "@/lib/listings/links";
 import { placesFilled, placesSummary } from "@/lib/listings/words";
 import { getThread } from "@/lib/messages/thread";
+import { whyClosed } from "@/lib/messages/words";
 import { placementLink } from "@/lib/placements/links";
 import { shortlistApplication } from "../actions";
 
@@ -149,6 +150,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
               studentName={student.name}
               allHref={applicationLink(application.id, { messages: "all", fragment: "messages" })}
               justSent={query.notice === "message-sent"}
+              closed={whyClosed(application.status)}
             />
           </div>
         ) : null}

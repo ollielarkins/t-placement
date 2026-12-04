@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { canDecide, DECISION_STATUS, STATUS_CHANGED, statusFrom, type Decision } from "@/lib/admin/decisions";
 import { insuranceCheckSchema, reasonSchema, verifyConfirmSchema } from "@/lib/admin/forms";
 import { employerHref } from "@/lib/admin/links";
-import { seenDetailsFrom, verifyEmployer } from "@/lib/admin/verify";
+import { seenVersionsFrom, verifyEmployer } from "@/lib/admin/verify";
 import { requireAdmin } from "@/lib/auth/session";
 import { isUuid } from "@/lib/documents/files";
 import { userMessage } from "@/lib/errors";
@@ -51,12 +51,12 @@ async function statusProblem(
   return null;
 }
 
-// Verify. The form carries the details the admin was shown; verifyEmployer refuses if the
-// employer has changed any of them since.
+// Verify. The form carries the versions of the details the admin was shown, and the
+// database refuses if the employer has changed anything since.
 export async function verifyEmployerAction(_state: FormState, formData: FormData): Promise<FormState> {
   await requireAdmin();
   const organisationId = formData.get("organisation_id");
-  const seen = seenDetailsFrom(formData);
+  const seen = seenVersionsFrom(formData);
   if (!isUuid(organisationId) || !seen) return formError(OUT_OF_DATE);
 
   const confirmed = parseForm(verifyConfirmSchema, formData);

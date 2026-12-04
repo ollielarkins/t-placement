@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { APPLICATION_STATUSES } from "@/lib/applications/filters";
 import { threadLink } from "@/lib/messages/links";
 import { authorName, sideOf } from "@/lib/messages/names";
-import { aboutThread, firstLine, FIRST_LINE_MAX, mostRecent } from "@/lib/messages/words";
+import { aboutThread, firstLine, FIRST_LINE_MAX, mostRecent, whyClosed } from "@/lib/messages/words";
 
 describe("the first line of a message, for the list of conversations", () => {
   it("is the whole message when it is one short line", () => {
@@ -66,6 +67,28 @@ describe("what a conversation is about", () => {
     const id = "0b9d6a52-3c1e-4f8a-9a44-2f6f0c1d7e11";
     expect(threadLink({ kind: "application", id })).toBe(`/employer/applications/${id}#messages`);
     expect(threadLink({ kind: "placement", id })).toBe(`/employer/placements/${id}#messages`);
+  });
+});
+
+describe("a conversation about an application that is over", () => {
+  it("is closed once the employer has said no or the student has withdrawn, and says which", () => {
+    expect(whyClosed("rejected")).toBe(
+      "You told the student this application was not successful, so no more messages can be sent.",
+    );
+    expect(whyClosed("withdrawn")).toBe("The student withdrew this application, so no more messages can be sent.");
+  });
+
+  it("stays open in every other status", () => {
+    for (const status of ["applied", "shortlisted", "offered", "accepted"] as const) {
+      expect(whyClosed(status)).toBeNull();
+    }
+  });
+
+  it("has an answer for every status an application can have", () => {
+    // If a status is added, this list has to be looked at again, and so does whyClosed.
+    expect([...APPLICATION_STATUSES].sort()).toEqual(
+      ["accepted", "applied", "offered", "rejected", "shortlisted", "withdrawn"],
+    );
   });
 });
 

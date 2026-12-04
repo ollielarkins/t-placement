@@ -15,6 +15,9 @@ type ThreadProps = {
   allHref: Route;
   // True on the page shown straight after the person sent a message.
   justSent?: boolean;
+  // Why nobody can add to this conversation any more, when that is so (whyClosed() in
+  // src/lib/messages/words.ts). The messages stay; the box to send another is left out.
+  closed?: string | null;
 };
 
 // The messages about one application or one placement, oldest first, with a box to send
@@ -22,7 +25,7 @@ type ThreadProps = {
 //
 // Two places on it can be linked to: #messages (the heading) and #new-message (the box,
 // where the page lands after a message is sent).
-export function Thread({ thread, studentName, allHref, justSent = false }: ThreadProps) {
+export function Thread({ thread, studentName, allHref, justSent = false, closed = null }: ThreadProps) {
   const earlier = thread.total - thread.messages.length;
   return (
     <Card>
@@ -62,16 +65,25 @@ export function Thread({ thread, studentName, allHref, justSent = false }: Threa
 
       <div id="new-message" className="mt-6 scroll-mt-40 space-y-4 border-t border-line pt-6">
         {justSent ? <Notice tone="success" title="Your message has been sent." /> : null}
-        <Notice title="Keep contact on T-Placement">
-          <p>The student&apos;s college can read these messages.</p>
-          <p className="mt-1">Do not ask for a phone number, a personal email address or social media.</p>
-        </Notice>
-        {/* A new key once a message has been added, so the box starts empty again. */}
-        <ActionForm key={`${thread.id}:${thread.total}`} action={sendMessage} className="space-y-4">
-          <HiddenFields fields={{ thread_id: thread.id }} />
-          <TextAreaField name="body" label="Your message" rows={4} />
-          <SubmitButton pendingLabel="Sending">Send message</SubmitButton>
-        </ActionForm>
+        {closed ? (
+          <Notice title="This conversation is closed">
+            <p>{closed}</p>
+            <p className="mt-1">The student&apos;s college can still read it.</p>
+          </Notice>
+        ) : (
+          <>
+            <Notice title="Keep contact on T-Placement">
+              <p>The student&apos;s college can read these messages.</p>
+              <p className="mt-1">Do not ask for a phone number, a personal email address or social media.</p>
+            </Notice>
+            {/* A new key once a message has been added, so the box starts empty again. */}
+            <ActionForm key={`${thread.id}:${thread.total}`} action={sendMessage} className="space-y-4">
+              <HiddenFields fields={{ thread_id: thread.id }} />
+              <TextAreaField name="body" label="Your message" rows={4} />
+              <SubmitButton pendingLabel="Sending">Send message</SubmitButton>
+            </ActionForm>
+          </>
+        )}
       </div>
     </Card>
   );
