@@ -115,6 +115,28 @@ export async function messagesOn(threadId: string): Promise<{ sender_id: string;
   return data as { sender_id: string; body: string }[];
 }
 
+// A long conversation, written in one go behind the app's back: `count` messages from one
+// person on one thread, all sent at the same moment.
+export async function manyMessages(threadId: string, senderId: string, count: number, body = "An earlier word.") {
+  const rows = Array.from({ length: count }, () => ({ thread_id: threadId, sender_id: senderId, body }));
+  const { error } = await adminClient().from("messages").insert(rows);
+  if (error) throw new Error(`Could not write the messages: ${error.message}`);
+}
+
+// The organisation's admin invites someone who has not joined yet. Returns their address.
+export async function inviteColleague(employer: Employer, label = "invited"): Promise<string> {
+  const email = `${label}-${randomUUID().slice(0, 8)}@example.test`;
+  const client = await actingAs(employer);
+  const { error } = await client.rpc("invite_to_organisation", {
+    p_organisation_id: employer.organisationId,
+    p_email: email,
+    p_user_role: "employer",
+    p_membership_role: "member",
+  });
+  if (error) throw new Error(`Could not send the invitation: ${error.message}`);
+  return email;
+}
+
 // A person's notifications of one kind: how many there are and how many are unread.
 export async function notificationsFor(userId: string, kind: string): Promise<{ total: number; unread: number }> {
   const { data, error } = await adminClient().from("notifications").select("read_at").eq("user_id", userId).eq("kind", kind);

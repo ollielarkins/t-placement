@@ -3,6 +3,13 @@ import { THREAD_SIDES } from "@/lib/labels";
 // Someone who has written on a thread, as thread_participants() describes them.
 export type Participant = { full_name: string | null; side: string };
 
+// The side of a thread someone is on, from the role on their profile: the same answer
+// thread_participants() gives. Used where a profile can be read without asking it.
+export function sideOf(role: string | null | undefined): string {
+  if (role === "student" || role === "employer" || role === "college") return role;
+  return role === "admin" ? "tplacement" : "other";
+}
+
 // What to call someone whose profile has no name in it. A message is never shown with
 // nothing beside it: when a student's welfare is being discussed, who said what matters.
 const UNNAMED: Record<string, string> = {
