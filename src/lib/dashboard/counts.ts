@@ -1,5 +1,5 @@
 import "server-only";
-import { countApplications } from "@/lib/applications/queries";
+import { countApplicationsWaiting } from "@/lib/applications/queries";
 import { getClient } from "@/lib/auth/session";
 import { DataError, rowOf } from "@/lib/errors";
 import { countListings } from "@/lib/listings/queries";
@@ -45,10 +45,9 @@ export async function getDashboard(organisationId: string, options: { canInvite:
     return Boolean(row?.verified_at);
   };
 
-  const [newApplications, offersOut, readyToStart, hoursToConfirm, liveListings, listings, memberCount, invitationCount, verifiedOnce] =
+  const [applications, readyToStart, hoursToConfirm, liveListings, listings, memberCount, invitationCount, verifiedOnce] =
     await Promise.all([
-      countApplications({ organisationId }, "applied"),
-      countApplications({ organisationId }, "offered"),
+      countApplicationsWaiting(organisationId),
       countPlacementsUnder(organisationId, READY_TO_START),
       countPlacementsUnder(organisationId, HOURS_TO_CONFIRM),
       countListings(organisationId, "live"),
@@ -58,6 +57,12 @@ export async function getDashboard(organisationId: string, options: { canInvite:
       everVerified(),
     ]);
 
-  const counts: DashboardCounts = { newApplications, offersOut, readyToStart, hoursToConfirm, liveListings };
+  const counts: DashboardCounts = {
+    newApplications: applications.applied,
+    offersOut: applications.offered,
+    readyToStart,
+    hoursToConfirm,
+    liveListings,
+  };
   return { counts, listings, members: memberCount, invitations: invitationCount, everVerified: verifiedOnce };
 }

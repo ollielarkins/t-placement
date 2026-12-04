@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { getClient } from "@/lib/auth/session";
 import { DataError, rowOf, rowsOf } from "@/lib/errors";
+import { everyRow } from "@/lib/placements/every-row";
 import { LISTING_STATUSES, type ListingStatus } from "./filters";
 import { isUuid } from "./ids";
 
@@ -95,6 +96,32 @@ export async function listListings(organisationId: string, options: { status?: L
 }
 
 export type ListingSummary = Awaited<ReturnType<typeof listListings>>[number];
+
+// As many rows as the API hands back for one request, as it is set up.
+const ROWS_A_REQUEST = 1000;
+
+// Every listing the organisation has, in any status: its id and its title. Cached for the
+// request, because several questions on one page start from it.
+//
+// Applications and their messages have no organisation of their own: they belong to a
+// listing. The quick way to ask for an organisation's applications is therefore by its
+// listings' ids, which the database has an index for. Naming the organisation through the
+// listing inside the question instead ("applications whose listing is ours") looks the
+// same and is not: the API then reads every application in the country and checks each one
+// against the access rules before it looks at the listing.
+export const getListingTitles = cache(async (organisationId: string): Promise<{ id: string; title: string }[]> => {
+  const supabase = await getClient();
+  return everyRow(async (lastId) => {
+    let query = supabase
+      .from("listings")
+      .select("id, title", lastId === null ? { count: "exact" } : undefined)
+      .eq("employer_id", organisationId);
+    if (lastId !== null) query = query.gt("id", lastId);
+    const { data, count, error } = await query.order("id").limit(ROWS_A_REQUEST);
+    if (error) throw new DataError("Reading the organisation's listings", error);
+    return { rows: data, count };
+  });
+});
 
 // A count asked for alongside a row comes back as [{ count: 3 }].
 function countOf(embedded: { count: number }[] | null | undefined): number {

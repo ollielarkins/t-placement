@@ -1,3 +1,5 @@
+import { instantOf } from "@/lib/applications/merge";
+
 // Wording and sorting for the list of conversations on the messages page. Nothing here
 // reads the database, so all of it is unit-tested.
 
@@ -32,30 +34,17 @@ export function firstLine(body: string, max: number = FIRST_LINE_MAX): string {
   return `${(space >= max / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
 
-// What one search for the latest messages came back with: the last message of each thread
-// it found, newest first, and whether it stopped before reaching the oldest (`cut`).
-export type Latest<Message> = { found: Message[]; cut: boolean };
-
-const time = (moment: string) => Date.parse(moment) || 0;
-
-// Puts several such searches together: the `most` most recently active threads, newest
-// first, and whether there are (or may be) more than are shown.
-//
-// A search that stopped early knows nothing about threads older than the last one it
-// found. Anything another search found that is older than that cannot be put in its right
-// place, so it is left out rather than shown as if nothing came between.
-export function newestOf<Message extends { threadId: string; sentAt: string }>(
-  searches: readonly Latest<Message>[],
+// The `most` most recently active of these threads, newest first, and whether there are
+// more than that. Threads whose latest messages were sent at the same moment come in a
+// settled order, so that the list does not shuffle between two visits.
+export function mostRecent<Thread extends { threadId: string; sentAt: string }>(
+  threads: readonly Thread[],
   most: number,
-): { shown: Message[]; more: boolean } {
-  const edges = searches.flatMap((search) => {
-    const last = search.found.at(-1);
-    return search.cut && last ? [time(last.sentAt)] : [];
+): { shown: Thread[]; more: boolean } {
+  const newestFirst = [...threads].sort((a, b) => {
+    const [aMs, aMicro] = instantOf(a.sentAt);
+    const [bMs, bMicro] = instantOf(b.sentAt);
+    return bMs - aMs || bMicro - aMicro || (a.threadId < b.threadId ? -1 : a.threadId > b.threadId ? 1 : 0);
   });
-  const edge = edges.length > 0 ? Math.max(...edges) : null;
-  const known = searches
-    .flatMap((search) => search.found)
-    .filter((message) => edge === null || time(message.sentAt) >= edge)
-    .sort((a, b) => time(b.sentAt) - time(a.sentAt) || (a.threadId < b.threadId ? -1 : a.threadId > b.threadId ? 1 : 0));
-  return { shown: known.slice(0, most), more: known.length > most || searches.some((search) => search.cut) };
+  return { shown: newestFirst.slice(0, most), more: newestFirst.length > most };
 }

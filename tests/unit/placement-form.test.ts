@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { z } from "zod";
 import { REPORT_CATEGORIES } from "@/lib/labels";
-import { everyRow } from "@/lib/placements/every-row";
+import { everyRow, untilEmpty } from "@/lib/placements/every-row";
 import {
   CONCERN_CATEGORIES,
   CONCERN_MAX,
@@ -237,5 +237,56 @@ describe("reading every row from an API that gives a limited number at a time", 
   it("trusts the rows when the database gives no count", async () => {
     const rows = await everyRow<Row>(async () => ({ rows: rowsCalled("a"), count: null }));
     expect(rows).toEqual(rowsCalled("a"));
+  });
+});
+
+describe("reading every row without asking how many there are", () => {
+  type Row = { id: string };
+  const rowsCalled = (...ids: string[]): Row[] => ids.map((id) => ({ id }));
+
+  // Stands in for the database: rows in id order, at most `limit` after the id given.
+  function source(all: Row[], limit: number) {
+    const asked: (string | null)[] = [];
+    const readAfter = async (lastId: string | null) => {
+      asked.push(lastId);
+      return all.filter((row) => lastId === null || row.id > lastId).slice(0, limit);
+    };
+    return { asked, readAfter };
+  }
+
+  it("asks once more after the last row, to be sure it was the last", async () => {
+    const { asked, readAfter } = source(rowsCalled("a", "b", "c"), 10);
+    expect(await untilEmpty(readAfter)).toEqual(rowsCalled("a", "b", "c"));
+    expect(asked).toEqual([null, "c"]);
+  });
+
+  it("carries on from the last id until an answer comes back empty", async () => {
+    const { asked, readAfter } = source(rowsCalled("a", "b", "c", "d", "e"), 2);
+    expect(await untilEmpty(readAfter)).toEqual(rowsCalled("a", "b", "c", "d", "e"));
+    expect(asked).toEqual([null, "b", "d", "e"]);
+  });
+
+  it("reads everything even when the API hands back fewer rows than it was asked for", async () => {
+    // The API may be set to give no more than two rows, whatever the request says.
+    const { readAfter } = source(rowsCalled("a", "b", "c", "d"), 2);
+    expect(await untilEmpty(readAfter)).toHaveLength(4);
+  });
+
+  it("gives nothing for nothing, after one request", async () => {
+    const { asked, readAfter } = source([], 2);
+    expect(await untilEmpty(readAfter)).toEqual([]);
+    expect(asked).toEqual([null]);
+  });
+
+  it("never reads a row twice when one is added part-way through", async () => {
+    const all = rowsCalled("b", "d", "f");
+    let calls = 0;
+    const rows = await untilEmpty<Row>(async (lastId) => {
+      calls += 1;
+      // After the first answer a row arrives that sorts before the ones already read.
+      if (calls === 2) all.unshift({ id: "a" });
+      return all.filter((row) => lastId === null || row.id > lastId).slice(0, 2);
+    });
+    expect(rows).toEqual(rowsCalled("b", "d", "f"));
   });
 });

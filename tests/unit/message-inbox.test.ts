@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { threadLink } from "@/lib/messages/links";
 import { authorName, sideOf } from "@/lib/messages/names";
-import { aboutThread, firstLine, FIRST_LINE_MAX, newestOf, type Latest } from "@/lib/messages/words";
+import { aboutThread, firstLine, FIRST_LINE_MAX, mostRecent } from "@/lib/messages/words";
 
 describe("the first line of a message, for the list of conversations", () => {
   it("is the whole message when it is one short line", () => {
@@ -88,65 +88,52 @@ describe("the side of a thread someone is on, from the role on their profile", (
 });
 
 describe("putting the latest conversations in order", () => {
-  type Message = { threadId: string; sentAt: string };
-  // A message sent at so many minutes past ten.
-  const at = (threadId: string, minute: number): Message => ({
+  type Thread = { threadId: string; sentAt: string };
+  // A thread whose latest message was sent at so many minutes past ten.
+  const at = (threadId: string, minute: number): Thread => ({
     threadId,
     sentAt: `2026-12-03T10:${String(minute).padStart(2, "0")}:00.000000+00:00`,
   });
-  const whole = (...found: Message[]): Latest<Message> => ({ found, cut: false });
-  const cut = (...found: Message[]): Latest<Message> => ({ found, cut: true });
-  const ids = (messages: Message[]) => messages.map((message) => message.threadId);
+  const ids = (threads: Thread[]) => threads.map((thread) => thread.threadId);
 
-  it("merges applications and placements, newest first", () => {
-    const { shown, more } = newestOf([whole(at("a1", 50), at("a2", 20)), whole(at("p1", 40), at("p2", 10))], 50);
+  it("puts applications and placements together, newest first", () => {
+    const { shown, more } = mostRecent([at("a2", 20), at("a1", 50), at("p2", 10), at("p1", 40)], 50);
     expect(ids(shown)).toEqual(["a1", "p1", "a2", "p2"]);
     expect(more).toBe(false);
   });
 
   it("shows no more than it was asked for, and says when there are more", () => {
-    const { shown, more } = newestOf([whole(at("a1", 50), at("a2", 20)), whole(at("p1", 40))], 2);
+    const { shown, more } = mostRecent([at("a1", 50), at("a2", 20), at("p1", 40)], 2);
     expect(ids(shown)).toEqual(["a1", "p1"]);
     expect(more).toBe(true);
   });
 
   it("says there are no more when everything fits exactly", () => {
-    expect(newestOf([whole(at("a1", 50), at("a2", 20))], 2)).toEqual({ shown: [at("a1", 50), at("a2", 20)], more: false });
+    expect(mostRecent([at("a1", 50), at("a2", 20)], 2)).toEqual({ shown: [at("a1", 50), at("a2", 20)], more: false });
   });
 
   it("has nothing to show when there are no messages", () => {
-    expect(newestOf([whole(), whole()], 50)).toEqual({ shown: [], more: false });
+    expect(mostRecent([], 50)).toEqual({ shown: [], more: false });
   });
 
-  it("says there may be more when a search stopped early", () => {
-    const { shown, more } = newestOf([cut(at("a1", 50), at("a2", 40)), whole()], 50);
-    expect(ids(shown)).toEqual(["a1", "a2"]);
-    expect(more).toBe(true);
-  });
-
-  it("leaves out what cannot be put in its right place", () => {
-    // The search of applications stopped at 10:40. A placement's message from 10:30 might
-    // have applications between it and the rest, so it is not shown.
-    const { shown, more } = newestOf([cut(at("a1", 50), at("a2", 40)), whole(at("p1", 45), at("p2", 30))], 50);
-    expect(ids(shown)).toEqual(["a1", "p1", "a2"]);
-    expect(more).toBe(true);
-  });
-
-  it("goes by the later edge when both searches stopped early", () => {
-    const { shown } = newestOf([cut(at("a1", 50), at("a2", 20)), cut(at("p1", 45), at("p2", 30))], 50);
-    expect(ids(shown)).toEqual(["a1", "p1", "p2"]);
+  it("leaves the list it was given as it was", () => {
+    const given = [at("a", 10), at("b", 30)];
+    mostRecent(given, 50);
+    expect(ids(given)).toEqual(["a", "b"]);
   });
 
   it("puts messages sent at the same moment in a settled order", () => {
-    const first = newestOf([whole(at("b", 10)), whole(at("a", 10))], 50);
-    const second = newestOf([whole(at("a", 10)), whole(at("b", 10))], 50);
-    expect(ids(first.shown)).toEqual(["a", "b"]);
-    expect(ids(second.shown)).toEqual(["a", "b"]);
+    expect(ids(mostRecent([at("b", 10), at("a", 10)], 50).shown)).toEqual(["a", "b"]);
+    expect(ids(mostRecent([at("a", 10), at("b", 10)], 50).shown)).toEqual(["a", "b"]);
   });
 
-  it("tells times apart to the microsecond's nearest millisecond, as written by the database", () => {
+  it("tells times apart to the microsecond, as written by the database", () => {
     const earlier = { threadId: "a", sentAt: "2026-12-03T10:00:00.123456+00:00" };
-    const later = { threadId: "b", sentAt: "2026-12-03T10:00:00.124001+00:00" };
-    expect(ids(newestOf([whole(earlier), whole(later)], 50).shown)).toEqual(["b", "a"]);
+    const later = { threadId: "b", sentAt: "2026-12-03T10:00:00.123789+00:00" };
+    expect(ids(mostRecent([earlier, later], 50).shown)).toEqual(["b", "a"]);
+    // The database leaves off noughts at the end: .5 is half a second, later than .123456.
+    const half = { threadId: "c", sentAt: "2026-12-03T10:00:00.5+00:00" };
+    const whole = { threadId: "d", sentAt: "2026-12-03T10:00:01+00:00" };
+    expect(ids(mostRecent([earlier, half, whole, later], 50).shown)).toEqual(["d", "c", "b", "a"]);
   });
 });

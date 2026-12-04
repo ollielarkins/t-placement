@@ -1,108 +1,141 @@
 import "server-only";
+import { groupsOf } from "@/lib/applications/merge";
 import { getStudents, studentOr } from "@/lib/applications/students";
 import { getClient } from "@/lib/auth/session";
-import { rowsOf } from "@/lib/errors";
+import { DataError, rowsOf } from "@/lib/errors";
+import { getListingTitles } from "@/lib/listings/queries";
+import { untilEmpty } from "@/lib/placements/every-row";
 import { threadLink } from "./links";
 import { authorName, sideOf, type Participant } from "./names";
-import { firstLine, newestOf, type Latest, type ThreadAbout } from "./words";
+import { firstLine, mostRecent, type ThreadAbout } from "./words";
 
 // The organisation's conversations for the messages page: every thread with at least one
 // message on it, the most recently active first.
 //
-// The database keeps no "last message" beside a thread, and the API cannot work one out.
-// So the latest messages are read, newest first: the first one met on each thread is that
-// thread's last message, and the order they are met in is the order of the list.
+// The database keeps no "last message" beside a thread, and the API cannot sort threads by
+// one. So the reading is done in two steps. First, every one of the organisation's
+// applications and placements that has a message on its thread is read, with no more than
+// when its latest message was sent. Those are put in order here and the most recent are
+// kept. Then the latest messages of just those are read in full.
 //
-// Row-level security already limits an employer to its own threads. The organisation is
-// named in every query all the same (see src/lib/applications/queries.ts), which also lets
-// the database start from the organisation's own listings and placements.
+// Each question starts from rows that are the organisation's own by a column the database
+// has an index for: placements by their employer, applications by their listing (see
+// getListingTitles in src/lib/listings/queries.ts for why not the other way round). The
+// work grows with the organisation's own applications and placements, not with everyone's.
 //
 // Nothing here marks anything as read.
 
 // As many conversations as the page lists.
 export const MOST_THREADS = 50;
-// Messages read at a time.
-const BATCH = 100;
-// How many times to read before settling for what has been found. Each read leaves out the
-// threads already found, so a few long conversations cannot use them all up.
-const MOST_READS = 5;
+// As many rows as the API hands back for one request, as it is set up.
+const ROWS_A_REQUEST = 1000;
 // thread_participants() is one call for each thread, so it is asked about a few only.
 const MOST_LOOKUPS = 5;
 
-type LastMessage = {
+// A thread with something on it: what it is about, whose it is, and its latest message.
+type ActiveThread = {
   threadId: string;
   about: ThreadAbout;
   studentId: string;
-  senderId: string;
-  body: string;
+  lastId: string;
   sentAt: string;
 };
 
+type LastMessage = ActiveThread & { senderId: string; body: string };
+
 type Reader = { id: string; name: string | null };
 
-// The last message of each of the most recently active threads that `read` can reach:
-// `want` of them, unless there are fewer. `read` gives the newest messages, up to BATCH of
-// them, leaving out the threads it is told to.
-async function lastMessages(want: number, read: (leaveOut: string[]) => Promise<LastMessage[]>): Promise<Latest<LastMessage>> {
-  const found = new Map<string, LastMessage>();
-  for (let reads = 0; reads < MOST_READS; reads += 1) {
-    const batch = await read([...found.keys()]);
-    // Newest first, so the first message met on a thread is its last.
-    for (const message of batch) {
-      if (!found.has(message.threadId)) found.set(message.threadId, message);
-    }
-    if (batch.length < BATCH) return { found: [...found.values()], cut: false };
-    if (found.size >= want) break;
-  }
-  return { found: [...found.values()], cut: true };
+// The threads with messages on them among the applications to the organisation's listings.
+async function applicationThreads(organisationId: string): Promise<ActiveThread[]> {
+  const supabase = await getClient();
+  const listings = await getListingTitles(organisationId);
+  const titles = new Map(listings.map((listing) => [listing.id, listing.title]));
+
+  const groups = await Promise.all(
+    groupsOf(listings.map((listing) => listing.id)).map((listingIds) =>
+      untilEmpty(async (lastId) => {
+        let query = supabase
+          .from("applications")
+          .select("id, student_id, listing_id, thread:message_threads!inner(id, last:messages!inner(id, created_at))")
+          .in("listing_id", listingIds);
+        if (lastId !== null) query = query.gt("id", lastId);
+        const { data, error } = await query
+          .order("id")
+          // Of each thread's messages, only the latest.
+          .order("created_at", { ascending: false, referencedTable: "thread.last" })
+          .order("id", { ascending: false, referencedTable: "thread.last" })
+          .limit(1, { referencedTable: "thread.last" })
+          .limit(ROWS_A_REQUEST);
+        if (error) throw new DataError("Reading the applications that have messages", error);
+        return data;
+      }),
+    ),
+  );
+
+  return groups.flat().flatMap((row) => {
+    const [last] = row.thread.last;
+    if (!last) return [];
+    return {
+      threadId: row.thread.id,
+      about: { kind: "application" as const, id: row.id, title: titles.get(row.listing_id) ?? "" },
+      studentId: row.student_id,
+      lastId: last.id,
+      sentAt: last.created_at,
+    };
+  });
 }
 
-// The newest messages on the threads of applications to the organisation's listings.
-async function aboutApplications(organisationId: string, leaveOut: string[]): Promise<LastMessage[]> {
+// The threads with messages on them among the organisation's placements.
+async function placementThreads(organisationId: string): Promise<ActiveThread[]> {
   const supabase = await getClient();
-  let query = supabase
-    .from("messages")
-    .select(
-      "id, body, created_at, sender_id, thread:message_threads!inner(id, application:applications!inner(id, student_id, listing:listings!inner(title, employer_id)))",
-    )
-    .eq("thread.application.listing.employer_id", organisationId);
-  if (leaveOut.length > 0) query = query.not("thread_id", "in", `(${leaveOut.join(",")})`);
-  const rows = rowsOf(
-    await query.order("created_at", { ascending: false }).order("id", { ascending: false }).range(0, BATCH - 1),
-    "Reading the latest messages about applications",
-  );
-  return rows.map((row) => ({
-    threadId: row.thread.id,
-    about: { kind: "application", id: row.thread.application.id, title: row.thread.application.listing.title },
-    studentId: row.thread.application.student_id,
-    senderId: row.sender_id,
-    body: row.body,
-    sentAt: row.created_at,
-  }));
+  const rows = await untilEmpty(async (lastId) => {
+    let query = supabase
+      .from("placements")
+      .select("id, student_id, role_title, thread:message_threads!inner(id, last:messages!inner(id, created_at))")
+      .eq("employer_id", organisationId);
+    if (lastId !== null) query = query.gt("id", lastId);
+    const { data, error } = await query
+      .order("id")
+      .order("created_at", { ascending: false, referencedTable: "thread.last" })
+      .order("id", { ascending: false, referencedTable: "thread.last" })
+      .limit(1, { referencedTable: "thread.last" })
+      .limit(ROWS_A_REQUEST);
+    if (error) throw new DataError("Reading the placements that have messages", error);
+    return data;
+  });
+
+  return rows.flatMap((row) => {
+    const [last] = row.thread.last;
+    if (!last) return [];
+    return {
+      threadId: row.thread.id,
+      about: { kind: "placement" as const, id: row.id, title: row.role_title },
+      studentId: row.student_id,
+      lastId: last.id,
+      sentAt: last.created_at,
+    };
+  });
 }
 
-// The newest messages on the threads of the organisation's placements.
-async function aboutPlacements(organisationId: string, leaveOut: string[]): Promise<LastMessage[]> {
+// The latest message of each of these threads, in full, in the order given.
+async function lastMessagesOf(threads: ActiveThread[]): Promise<LastMessage[]> {
+  if (threads.length === 0) return [];
   const supabase = await getClient();
-  let query = supabase
-    .from("messages")
-    .select(
-      "id, body, created_at, sender_id, thread:message_threads!inner(id, placement:placements!inner(id, student_id, role_title, employer_id))",
-    )
-    .eq("thread.placement.employer_id", organisationId);
-  if (leaveOut.length > 0) query = query.not("thread_id", "in", `(${leaveOut.join(",")})`);
-  const rows = rowsOf(
-    await query.order("created_at", { ascending: false }).order("id", { ascending: false }).range(0, BATCH - 1),
-    "Reading the latest messages about placements",
+  const messages = rowsOf(
+    await supabase
+      .from("messages")
+      .select("id, body, sender_id")
+      .in(
+        "id",
+        threads.map((thread) => thread.lastId),
+      ),
+    "Reading the latest messages",
   );
-  return rows.map((row) => ({
-    threadId: row.thread.id,
-    about: { kind: "placement", id: row.thread.placement.id, title: row.thread.placement.role_title },
-    studentId: row.thread.placement.student_id,
-    senderId: row.sender_id,
-    body: row.body,
-    sentAt: row.created_at,
-  }));
+  const byId = new Map(messages.map((message) => [message.id, message]));
+  return threads.flatMap((thread) => {
+    const message = byId.get(thread.lastId);
+    return message ? [{ ...thread, senderId: message.sender_id, body: message.body }] : [];
+  });
 }
 
 // Who wrote each of these messages, ready to show (see names.ts), by thread.
@@ -142,15 +175,11 @@ async function authorsOf(messages: LastMessage[], reader: Reader): Promise<Map<s
   );
 }
 
-// The conversations to list, and whether there are (or may be) more than these.
+// The conversations to list, and whether the organisation has more than these.
 export async function listThreads(organisationId: string, reader: Reader) {
-  // One more than is shown, to know whether to say that these are not all of them.
-  const want = MOST_THREADS + 1;
-  const searches = await Promise.all([
-    lastMessages(want, (leaveOut) => aboutApplications(organisationId, leaveOut)),
-    lastMessages(want, (leaveOut) => aboutPlacements(organisationId, leaveOut)),
-  ]);
-  const { shown, more } = newestOf(searches, MOST_THREADS);
+  const [applications, placements] = await Promise.all([applicationThreads(organisationId), placementThreads(organisationId)]);
+  const { shown: recent, more } = mostRecent([...applications, ...placements], MOST_THREADS);
+  const shown = await lastMessagesOf(recent);
 
   const [students, authors] = await Promise.all([getStudents(shown.map((message) => message.studentId)), authorsOf(shown, reader)]);
   const threads = shown.map((message) => ({

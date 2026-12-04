@@ -25,3 +25,17 @@ export async function everyRow<Row extends { id: string }>(
   }
   return rows;
 }
+
+// The same reading without the count, for rows that are dear to count: the database checks
+// the access rules on every row it counts, so a count costs as much again as the reading.
+// This one carries on, each time from the last id seen, until a request comes back empty.
+// That is one request more than everyRow() makes, and it is a cheap one: it asks for nothing
+// but the rows after the last.
+export async function untilEmpty<Row extends { id: string }>(readAfter: (lastId: string | null) => Promise<Row[]>): Promise<Row[]> {
+  const rows: Row[] = [];
+  for (;;) {
+    const batch = await readAfter(rows.at(-1)?.id ?? null);
+    if (batch.length === 0) return rows;
+    rows.push(...batch);
+  }
+}
