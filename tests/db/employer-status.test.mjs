@@ -260,7 +260,9 @@ test('the daily job suspends employers whose insurance has run out, and only tho
 
   const [{ suspended }] = await ownerRows('select private.suspend_employers_without_insurance() as suspended');
   assert.ok(suspended >= 1);
-  const [after] = await ownerRows('select status, status_note from public.organisations where id = $1', [lapsed.org]);
+  const [after] = await ownerRows(
+    `select o.status, (select n.note from public.organisation_status_notes n where n.organisation_id = o.id) as status_note
+     from public.organisations o where o.id = $1`, [lapsed.org]);
   assert.equal(after.status, 'suspended');
   assert.match(after.status_note, /^Your insurance has run out\./);
   assert.equal((await ownerRows('select status from public.listings where id = $1', [lapsed.listing]))[0].status, 'paused');

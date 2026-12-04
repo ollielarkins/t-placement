@@ -278,7 +278,9 @@ test('only a rejected organisation can be resubmitted, and only by its own admin
 test('resubmitting puts the organisation back to pending and tells T-Placement admins', async () => {
   const secondAdmin = await makeAdmin('verify-admin-2@example.test');
   await resubmit(id.userB, id.orgB);
-  const [org] = await ownerRows('select status, status_note from public.organisations where id = $1', [id.orgB]);
+  const [org] = await ownerRows(
+    `select o.status, (select n.note from public.organisation_status_notes n where n.organisation_id = o.id) as status_note
+     from public.organisations o where o.id = $1`, [id.orgB]);
   assert.deepEqual(org, { status: 'pending', status_note: 'The company number does not match the name' });
   for (const admin of [id.admin, secondAdmin]) {
     const notes = await rows(admin, "select payload from public.notifications where kind = 'organisation_resubmitted'");

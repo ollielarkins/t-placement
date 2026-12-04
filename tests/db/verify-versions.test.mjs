@@ -23,7 +23,10 @@ const verifyWith = (admin, org, versions) => rpc(admin, 'admin_verify_employer',
   p_organisation_id: org, p_organisation_version: versions.organisation, p_employer_version: versions.employer,
 });
 const organisation = async (org) =>
-  (await ownerRows('select name, status, status_note, verified_by, verified_at is not null as stamped from public.organisations where id = $1', [org]))[0];
+  (await ownerRows(
+    `select o.name, o.status, (select n.note from public.organisation_status_notes n where n.organisation_id = o.id) as status_note,
+            o.verified_by, o.verified_at is not null as stamped
+     from public.organisations o where o.id = $1`, [org]))[0];
 const statusOf = async (org) => (await organisation(org)).status;
 const checkedDocuments = async (org) =>
   (await ownerRows('select kind from public.documents where organisation_id = $1 and checked_at is not null order by kind', [org])).map((d) => d.kind);
@@ -137,7 +140,7 @@ test('insurance is not accepted with an expiry date more than 5 years away', asy
 test('an employer is verified with the versions the admin\'s page read', async () => {
   const employer = await readyEmployer();
   const colleague = await joinOrganisation(`versions-colleague-${n}@example.test`, employer.org, 'member');
-  await ownerRows("update public.organisations set status_note = 'An old note' where id = $1", [employer.org]);
+  await ownerRows("insert into public.organisation_status_notes (organisation_id, note) values ($1, 'An old note')", [employer.org]);
   const seen = await employerVersions(id.admin, employer.org);
   assert.match(seen.organisation, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
   assert.match(seen.employer, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);

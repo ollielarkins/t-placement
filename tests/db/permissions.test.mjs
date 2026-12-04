@@ -32,6 +32,7 @@ test('the functions the app can call are exactly these, for signed-in users only
     'admin_verify_employer(p_organisation_id uuid, p_organisation_version timestamp with time zone, p_employer_version timestamp with time zone)',
     'apply_to_listing(p_listing_id uuid, p_cover_note text)',
     'cancel_invitation(p_invitation_id uuid)',
+    'college_settings(p_college_id uuid)',
     'complete_student_onboarding(p_full_name text, p_date_of_birth date, p_college_id uuid, p_route_id smallint, p_t_level_subject text, p_year_of_study smallint, p_postcode text)',
     'create_employer_organisation(p_name text, p_postcode text, p_region region, p_address_line1 text, p_town text, p_website text, p_sector text, p_size_band text, p_companies_house_number text, p_charity_number text)',
     'decide_placement(p_placement_id uuid, p_approve boolean, p_reason text)',
@@ -77,6 +78,7 @@ test('signed-in users can run only the helpers that policies need from the priva
     'can_see_application(app uuid)',
     'can_see_listing(listing uuid)',
     'can_see_placement(placement uuid)',
+    'can_see_placement_decision(placement uuid)',
     'can_see_profile(target uuid)',
     'document_folder_has_room(org uuid)',
     'document_path_in_use(path text)',
@@ -138,4 +140,37 @@ test('signed-in users write only the columns they are meant to', async () => {
     'reports.about_user_id insert', 'reports.body insert', 'reports.category insert',
     'reports.listing_id insert', 'reports.placement_id insert',
   ].sort());
+});
+
+test('signed-in users read every column of the tables they may read, except these', async () => {
+  // Row-level security decides which rows. These columns are withheld from every row.
+  const withheld = await ownerRows(
+    `select c.relname || '.' || a.attname as col
+     from pg_class c
+     join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+     where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')
+       and has_any_column_privilege('authenticated', c.oid, 'SELECT')
+       and not has_column_privilege('authenticated', c.oid, a.attnum, 'SELECT')
+     order by 1`);
+  assert.deepEqual(withheld.map((w) => w.col), [
+    'colleges.approval_mode', 'colleges.email_domains', 'colleges.ukprn',
+    'organisations.created_by', 'organisations.verified_by',
+  ]);
+});
+
+test('the tables kept for one side can be read and nothing else', async () => {
+  const grants = await ownerRows(
+    `select g.table_name || ' ' || lower(g.privilege_type) || ' ' || g.grantee as grant
+     from information_schema.table_privileges g
+     where g.table_schema = 'public' and g.grantee in ('anon', 'authenticated')
+       and g.table_name in ('organisation_status_notes', 'placement_decisions')
+     union
+     select c.table_name || '.' || c.column_name || ' ' || lower(c.privilege_type) || ' ' || c.grantee
+     from information_schema.column_privileges c
+     where c.table_schema = 'public' and c.grantee in ('anon', 'authenticated')
+       and c.table_name in ('organisation_status_notes', 'placement_decisions') and c.privilege_type <> 'SELECT'
+     order by 1`);
+  assert.deepEqual(grants.map((g) => g.grant), [
+    'organisation_status_notes select authenticated', 'placement_decisions select authenticated',
+  ]);
 });

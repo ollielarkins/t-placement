@@ -82,7 +82,7 @@ test('national figures are for current DfE staff and T-Placement admins', async 
   await assert.rejects(figures(former), refused('42501', /Only DfE users can see national figures/));
   await assert.rejects(figures(id.college.staff), refused('42501', /Only DfE users/));
 
-  await ownerRows("update public.organisations set status = 'suspended', status_note = 'Test' where id = $1", [dfe.id]);
+  await ownerRows("update public.organisations set status = 'suspended' where id = $1", [dfe.id]);
   await assert.rejects(figures(analyst), refused('42501', /Only DfE users can see national figures/));
 });
 
