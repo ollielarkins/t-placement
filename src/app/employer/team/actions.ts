@@ -12,7 +12,8 @@ import { inviteSchema, roleSchema } from "@/lib/team/forms";
 import { teamHref } from "@/lib/team/links";
 
 // What an organisation's admins do on the team pages: invite someone, cancel an invitation,
-// change a colleague's role and remove a colleague.
+// change a colleague's role and remove a colleague. Anyone in the organisation can also
+// leave it.
 //
 // Each action works out the organisation from who is signed in (requireEmployer), never
 // from the form, and refuses anyone who is not one of its admins. The database checks
@@ -147,4 +148,18 @@ export async function removeMember(_state: FormState, formData: FormData): Promi
   if (removed.data.length === 0) return formError(NOBODY_REMOVED);
 
   changedGoTo(teamHref({ notice: "member-removed" }));
+}
+
+// Takes the signed-in person out of their organisation. Their account stays, with no
+// organisation and no role, so they can join another or set one up. What they did for the
+// organisation stays with it. The database refuses the organisation's only admin, with a
+// message of its own. The form is on a confirmation page of its own (leave).
+export async function leaveOrganisation(): Promise<FormState> {
+  const { organisation } = await requireEmployer();
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("leave_organisation", { p_organisation_id: organisation.id });
+  if (error) return formError(userMessage(error));
+
+  changedGoTo("/get-started?notice=organisation-left" as Route);
 }

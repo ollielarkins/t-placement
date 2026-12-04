@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createAccountAt, newEmail, signIn } from "./support/people";
 import { verifiedEmployer } from "./support/pipeline";
+import { addColleague } from "./support/world";
 import {
   acceptInvitation,
   alertSaying,
@@ -11,7 +12,8 @@ import {
 } from "./support/trust";
 
 // The team pages with JavaScript switched off (see playwright.config.ts): inviting,
-// cancelling, changing a role and removing someone all have to work as plain web forms.
+// cancelling, changing a role, removing someone and leaving all have to work as plain web
+// forms.
 
 const TEAM = "/employer/team";
 
@@ -84,5 +86,19 @@ test("inviting, cancelling, changing a role and removing someone with no JavaScr
   await expect(page).toHaveURL(`${TEAM}?notice=member-removed`);
   await expect(statusSaying(page, "They have been removed from your organisation.")).toBeVisible();
   await expect(personRow(page, second)).toHaveCount(0);
+  expect(await rolesIn(employer.organisationId)).toEqual({ [employer.id]: "admin" });
+});
+
+test("leaving an organisation with no JavaScript", async ({ page }) => {
+  const employer = await verifiedEmployer("nojs-leave", "No Script Leavers Ltd");
+  const colleague = await addColleague(employer, "nojs-leaver");
+
+  await signIn(page, colleague.email);
+  await page.goto(TEAM);
+  await page.getByRole("link", { name: "Leave this organisation" }).click();
+  await expect(page.getByRole("heading", { name: "Leave No Script Leavers Ltd?" })).toBeVisible();
+  await page.getByRole("button", { name: "Leave organisation" }).click();
+  await expect(page).toHaveURL("/get-started?notice=organisation-left");
+  await expect(statusSaying(page, "You have left your organisation. Your account is still open.")).toBeVisible();
   expect(await rolesIn(employer.organisationId)).toEqual({ [employer.id]: "admin" });
 });

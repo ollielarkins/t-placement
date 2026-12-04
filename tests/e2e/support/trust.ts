@@ -242,6 +242,14 @@ export async function removeColleague(
   if (error || data?.length !== 1) throw new Error(`Could not remove the colleague: ${error?.message ?? "nobody was removed"}`);
 }
 
+// Someone leaves their organisation, the way the team page does. A refusal is thrown with
+// the database's own words, so a test can check them.
+export async function leaveOrganisation(person: Pick<Account, "email" | "password">, organisationId: string) {
+  const client = await actingAs(person);
+  const { error } = await client.rpc("leave_organisation", { p_organisation_id: organisationId });
+  if (error) throw new Error(error.message);
+}
+
 // Fills an organisation with this many more plain members, written straight into the
 // database: inviting and joining fifty people one at a time would take the test minutes.
 // For lists that have to run to a second page.

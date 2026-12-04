@@ -39,6 +39,21 @@ export async function getMember(organisationId: string, userId: string): Promise
   );
 }
 
+// How many admins the organisation has, counting no further than two: enough to tell
+// whether someone is its only one.
+export async function adminsUpToTwo(organisationId: string): Promise<number> {
+  const supabase = await getClient();
+  const admins = rowsOf(
+    await supabase
+      .rpc("organisation_members", { p_organisation_id: organisationId })
+      .select("user_id")
+      .eq("role", "admin")
+      .limit(2),
+    "Counting the organisation's admins",
+  );
+  return admins.length;
+}
+
 const INVITATION_COLUMNS = "id, email, membership_role, token, expires_at, accepted_at, created_at";
 
 // The invitations nobody has accepted yet, newest first. Ones that have run out are

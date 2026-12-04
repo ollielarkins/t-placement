@@ -12,6 +12,7 @@ import {
   expireInvitation,
   invitationsOf,
   invite,
+  leaveOrganisation,
   membersOf,
   momentInWords,
   removeColleague,
@@ -409,6 +410,64 @@ test("an admin removes a colleague, who loses access at once", async ({ page, br
   await expectPageNotFound(page);
 });
 
+test("someone leaves their organisation after a step to confirm, but never its only admin", async ({ page, browser }) => {
+  const employer = await verifiedEmployer("team-leave", "Leaving Works Ltd");
+  const colleague = await addColleague(employer, "leaving");
+
+  // The only admin is told what to do first, and given nothing to press. The database
+  // refuses them too.
+  await signIn(page, employer.email);
+  await page.goto(TEAM);
+  await page.getByRole("link", { name: "Leave this organisation" }).click();
+  await expect(page).toHaveURL(`${TEAM}/leave`);
+  await expect(page.getByRole("heading", { name: "You cannot leave yet" })).toBeVisible();
+  await expect(page.getByRole("main")).toContainText(
+    "You are the only admin of Leaving Works Ltd, and an organisation always needs at least one. Make a colleague an admin first, then you can leave.",
+  );
+  await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
+  await expect(leaveOrganisation(employer, employer.organisationId)).rejects.toThrow("An organisation needs at least one admin.");
+
+  // A plain member leaves.
+  const colleaguePage = await signedInAs(browser, colleague);
+  await colleaguePage.goto(TEAM);
+  await colleaguePage.getByRole("link", { name: "Leave this organisation" }).click();
+  await expect(colleaguePage.getByRole("heading", { name: "Leave Leaving Works Ltd?" })).toBeVisible();
+  await expect(colleaguePage.getByRole("main")).toContainText(
+    "You will no longer be able to see or change anything that belongs to Leaving Works Ltd: its listings, applications, placements and messages. What you have already done for it stays.",
+  );
+  await expect(colleaguePage.getByRole("main")).not.toContainText("Invitations you sent");
+
+  // Thinking better of it changes nothing.
+  await colleaguePage.getByRole("main").getByRole("link", { name: "Cancel" }).click();
+  await expect(colleaguePage).toHaveURL(TEAM);
+  expect(Object.keys(await rolesIn(employer.organisationId))).toHaveLength(2);
+
+  await colleaguePage.getByRole("link", { name: "Leave this organisation" }).click();
+  await colleaguePage.getByRole("button", { name: "Leave organisation" }).click();
+  await expect(colleaguePage).toHaveURL("/get-started?notice=organisation-left");
+  await expect(statusSaying(colleaguePage, "You have left your organisation. Your account is still open.")).toBeVisible();
+  await expect(colleaguePage.getByRole("heading", { name: "Set up your organisation" })).toBeVisible();
+  expect(await rolesIn(employer.organisationId)).toEqual({ [employer.id]: "admin" });
+  for (const path of ["/employer", TEAM, `${TEAM}/leave`]) {
+    await colleaguePage.goto(path);
+    await expect(colleaguePage).toHaveURL("/get-started");
+  }
+  await colleaguePage.context().close();
+
+  // With two admins, each is offered the form. An admin who leaves takes the invitations
+  // they sent with them. Whoever presses second is then the only admin, and is refused.
+  const second = await addColleague(employer, "second-admin", "admin", "Ashley Second");
+  const invitation = await invite(second, employer.organisationId, newEmail("left-behind"));
+  await page.goto(`${TEAM}/leave`);
+  await expect(page.getByRole("heading", { name: "Leave Leaving Works Ltd?" })).toBeVisible();
+  await expect(page.getByRole("main")).toContainText("Invitations you sent that nobody has accepted will stop working.");
+  await leaveOrganisation(second, employer.organisationId);
+  expect((await invitationsOf(employer.organisationId)).map((row) => row.id)).not.toContain(invitation.id);
+  await page.getByRole("button", { name: "Leave organisation" }).click();
+  await expect(alertSaying(page, "An organisation needs at least one admin.")).toBeVisible();
+  expect(await rolesIn(employer.organisationId)).toEqual({ [employer.id]: "admin" });
+});
+
 test("removing someone who has already gone says that nobody was removed", async ({ page }) => {
   const employer = await verifiedEmployer("team-gone");
   const secondAdmin = await addColleague(employer, "second-admin", "admin", "Ashley Second");
@@ -452,10 +511,10 @@ test("a member who is not an admin sees the team and can change nothing", async 
   await expect(personRow(page, other.email)).toContainText("Ashley Other");
   await expect(people(page).getByText("(you)")).toHaveCount(1);
 
-  // Told who can change things, and given nothing to press.
+  // Told who can change things, and given nothing to press but the way out.
   await expect(page.getByText("Only your organisation's admins can invite people, change roles and remove people")).toBeVisible();
   await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
-  await expect(page.getByRole("main").getByRole("link")).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("link")).toHaveText(["Leave this organisation"]);
   await expect(page.getByRole("columnheader", { name: "Action" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Invite someone" })).toHaveCount(0);
 
@@ -581,6 +640,9 @@ test("another employer cannot see or change an organisation's team", async ({ pa
   await page.getByRole("button", { name: "Cancel this invitation" }).click();
   await expect(alertSaying(page, "That invitation no longer exists. It may have been cancelled already.")).toBeVisible();
 
+  // Leaving only ever takes someone out of their own organisation.
+  await expect(leaveOrganisation(myMember, owner.organisationId)).rejects.toThrow("You are not in that organisation.");
+
   expect(await rolesIn(owner.organisationId)).toEqual({ [owner.id]: "admin", [theirMember.id]: "member" });
   expect(await rolesIn(other.organisationId)).toEqual({ [other.id]: "admin", [myMember.id]: "member" });
   expect((await waitingInvitationsOf(owner.organisationId)).map((row) => row.id)).toEqual([theirInvitation.id]);
@@ -632,6 +694,7 @@ test("a signed-out visitor is sent to sign in", async ({ page }) => {
     `${TEAM}/members/${colleague.id}/role`,
     `${TEAM}/members/${colleague.id}/remove`,
     `${TEAM}/invitations/${invitation.id}/cancel`,
+    `${TEAM}/leave`,
   ]) {
     await page.goto(path);
     await expect(page).toHaveURL(`/sign-in?next=${encodeURIComponent(path)}`);
@@ -644,7 +707,7 @@ test("someone with an account and no organisation is sent to set one up", async 
   await removeColleague(employer, employer.organisationId, colleague);
 
   await signIn(page, colleague.email);
-  for (const path of [TEAM, `${TEAM}/members/${employer.id}/role`, `${TEAM}/members/${employer.id}/remove`]) {
+  for (const path of [TEAM, `${TEAM}/members/${employer.id}/role`, `${TEAM}/members/${employer.id}/remove`, `${TEAM}/leave`]) {
     await page.goto(path);
     await expect(page).toHaveURL("/get-started");
   }

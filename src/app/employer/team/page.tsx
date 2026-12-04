@@ -13,7 +13,7 @@ import { siteOrigin } from "@/lib/env";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { MEMBERSHIP_ROLES } from "@/lib/labels";
 import { hasExpired, invitationLink, sendInstruction, whyCannotInvite } from "@/lib/team/invitations";
-import { cancelInvitationHref, changeRoleHref, removeMemberHref, teamHref } from "@/lib/team/links";
+import { cancelInvitationHref, changeRoleHref, leaveOrganisationHref, removeMemberHref, teamHref } from "@/lib/team/links";
 import { TEAM_NOTICES } from "@/lib/team/notices";
 import { listInvitations, listMembers, MEMBERS_PER_PAGE } from "@/lib/team/queries";
 import { ROLE_HINTS, ROLES } from "@/lib/team/roles";
@@ -26,7 +26,8 @@ const ROLE_CHOICES = ROLES.map((role) => [role, MEMBERSHIP_ROLES[role], ROLE_HIN
 // Who is in the organisation. Every member sees the list, with the address each person
 // signs in with, because two people can share a name. The organisation's admins can also
 // invite someone, see the invitations nobody has accepted yet, change a colleague's role
-// and remove a colleague. Everything an admin can press leads to a small page of its own.
+// and remove a colleague. Everything an admin can press leads to a small page of its own,
+// and so does the link everyone has for leaving the organisation.
 export default async function TeamPage({ searchParams }: PageProps<"/employer/team">) {
   const [{ user, organisation, isOrganisationAdmin }, query] = await Promise.all([requireEmployer(), searchParams]);
   const page = pageNumber(query.page);
@@ -196,6 +197,10 @@ export default async function TeamPage({ searchParams }: PageProps<"/employer/te
           <Notice title="Only your organisation's admins can invite people, change roles and remove people" />
         </div>
       )}
+
+      <p className="mt-10 max-w-2xl text-sm">
+        No longer working for {organisation.name}? <TextLink href={leaveOrganisationHref()}>Leave this organisation</TextLink>
+      </p>
     </>
   );
 }

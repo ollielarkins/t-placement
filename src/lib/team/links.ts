@@ -31,3 +31,8 @@ export function removeMemberHref(userId: string): Route {
 export function cancelInvitationHref(invitationId: string): Route {
   return `/employer/team/invitations/${invitationId}/cancel` as Route;
 }
+
+// Where a person confirms that they are leaving their own organisation.
+export function leaveOrganisationHref(): Route {
+  return "/employer/team/leave" as Route;
+}
