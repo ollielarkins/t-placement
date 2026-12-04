@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import { createAccountAt, type Account, type Employer } from "./people";
 import { adminClient } from "./stack";
-import { actingAs, createPlatformAdmin, createVerifiedEmployer, type College, type Student } from "./world";
+import { actingAs, createPlatformAdmin, createVerifiedEmployer, daysFromToday, type College, type Student } from "./world";
 
 // Helpers for the tests of listings, applications, placements and messages.
 
@@ -49,6 +49,49 @@ async function readRow(table: string, id: string): Promise<Row | null> {
 
 export const listingRow = (id: string) => readRow("listings", id);
 export const applicationRow = (id: string) => readRow("applications", id);
+export const placementRow = (id: string) => readRow("placements", id);
+export const hoursRow = (id: string) => readRow("hours_logs", id);
+
+// A placement the student arranged for themselves with an employer that is on T-Placement.
+// It has no listing and no application behind it, and waits for the college like any other.
+export async function logSelfFoundPlacement(
+  student: Student,
+  employer: Pick<Employer, "organisationId">,
+  options: { roleTitle?: string; hoursTarget?: number } = {},
+): Promise<string> {
+  const client = await actingAs(student);
+  const { data, error } = await client.rpc("log_self_found_placement", {
+    p_role_title: options.roleTitle ?? "Workshop assistant",
+    p_start_date: daysFromToday(-30),
+    p_end_date: daysFromToday(90),
+    p_employer_id: employer.organisationId,
+    p_hours_target: options.hoursTarget ?? 315,
+  });
+  if (error) throw new Error(`The student could not log the placement: ${error.message}`);
+  return data as string;
+}
+
+// Someone at the employer confirms a day's hours, or asks the student to check them, behind
+// the app's back (a colleague working at the same moment, for example).
+export async function reviewHours(actor: Pick<Account, "email" | "password">, hoursId: string, note?: string) {
+  const client = await actingAs(actor);
+  const { error } = await client.rpc("review_hours", { p_hours_log_id: hoursId, p_confirm: note === undefined, p_note: note });
+  if (error) throw new Error(`Could not review the hours: ${error.message}`);
+}
+
+// Every concern raised about a placement, oldest first.
+export async function reportsAbout(placementId: string): Promise<Row[]> {
+  const { data, error } = await adminClient().from("reports").select("*").eq("placement_id", placementId).order("created_at");
+  if (error) throw new Error(`Could not read the reports: ${error.message}`);
+  return data as Row[];
+}
+
+// The hours logged against a placement, earliest day first.
+export async function hoursOn(placementId: string): Promise<Row[]> {
+  const { data, error } = await adminClient().from("hours_logs").select("*").eq("placement_id", placementId).order("work_date");
+  if (error) throw new Error(`Could not read the hours: ${error.message}`);
+  return data as Row[];
+}
 
 // The ids of an organisation's listings, newest first.
 export async function listingIds(organisationId: string): Promise<string[]> {
