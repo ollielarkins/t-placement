@@ -98,6 +98,42 @@ test('an invitation stops counting while its organisation is not verified', asyn
   assert.equal(await accept(invitee, token), 'employer');
 });
 
+test('an invitation T-Placement sent stops working when the organisation goes on hold', async () => {
+  // Suspended, and sent back to be checked once verified: both put an employer on hold.
+  for (const [hold, note] of [['suspended', 'Under review.'], ['pending', 'Checking again.']]) {
+    const employer = await freshEmployer();
+    const email = `trust-from-us-${hold}@example.test`;
+    const fromUs = await tokenOf(await invite(id.admin, employer.org, email, 'employer', 'admin'));
+    const fromThem = await tokenOf(await invite(employer.user, employer.org, `trust-from-them-${hold}@example.test`));
+    const invitee = await createUser(email);
+    assert.equal((await mine(invitee)).length, 1);
+
+    await setOrganisationStatus(id.admin, employer.org, hold, note);
+    assert.deepEqual(await mine(invitee), [], hold);
+    assert.deepEqual(await preview(invitee, fromUs), [], hold);
+    await assert.rejects(accept(invitee, fromUs), refused('P0001', INVALID));
+    assert.equal(await membershipOf(invitee), null, hold);
+
+    // T-Placement can still invite someone on purpose while the hold lasts.
+    await invite(id.admin, employer.org, email, 'employer', 'admin');
+    assert.equal((await mine(invitee)).length, 1, hold);
+
+    // The organisation's own invitation counts again once it is verified again, as before.
+    await setOrganisationStatus(id.admin, employer.org, 'verified');
+    const colleague = await createUser(`trust-from-them-${hold}@example.test`);
+    assert.equal((await preview(colleague, fromThem)).length, 1, hold);
+  }
+
+  // A college too, when T-Placement suspends it.
+  const { org: college } = await makeCollege('Trust College Held', 'held.trust.example.test', null);
+  const staffToken = await tokenOf(await invite(id.admin, college, 'tutor@held.trust.example.test', 'college', 'admin'));
+  const tutor = await createUser('tutor@held.trust.example.test');
+  assert.equal((await mine(tutor)).length, 1);
+  await setOrganisationStatus(id.admin, college, 'suspended', 'Under review.');
+  assert.deepEqual(await mine(tutor), []);
+  await assert.rejects(accept(tutor, staffToken), refused('P0001', INVALID));
+});
+
 test('an admin who is removed cannot come back through an invitation they sent themselves', async () => {
   const employer = await freshEmployer();
   const second = await joinOrganisation(`trust-second-${n}@example.test`, employer.org, 'admin');
