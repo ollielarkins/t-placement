@@ -29,6 +29,7 @@ test('the functions the app can call are exactly these, for signed-in users only
     'accept_offer(p_application_id uuid)',
     'admin_check_document(p_document_id uuid, p_expires_on date)',
     'admin_set_organisation_status(p_organisation_id uuid, p_status verification_status, p_note text)',
+    'admin_set_report_status(p_report_id uuid, p_status report_status)',
     'admin_verify_employer(p_organisation_id uuid, p_organisation_version timestamp with time zone, p_employer_version timestamp with time zone)',
     'apply_to_listing(p_listing_id uuid, p_cover_note text)',
     'cancel_invitation(p_invitation_id uuid)',
