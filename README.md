@@ -25,16 +25,18 @@ Not built yet: the student, college and DfE screens, emails for notifications an
 - Message a student about an application or a placement. The student's college can read those messages.
 - Report a concern about a placement. It goes to T-Placement and to the student's college.
 - See what is waiting for them on a dashboard, and read their notifications.
-- Leave their organisation, unless they are its only admin.
+- Leave their organisation. Its only admin makes a colleague an admin first, unless nobody else is left in it.
 
 ### What T-Placement's own staff can do
 
 - See the employers waiting to be checked, download their documents, mark documents as checked, and verify, reject or suspend an employer.
 - Read the concerns that have been raised, mark each one as being looked into, and close it once it has been dealt with.
+- Pause one of an employer's listings. Only T-Placement can make it live again.
+- Make one of an organisation's people its admin, when it has none.
 
 T-Placement staff are made by hand, in the database: `update public.profiles set role = 'admin' where id = '<user id>';`
 
-Accounts are deleted by hand too, in the Supabase dashboard (Authentication, Users, Delete user), never from the app. Their profile, memberships and notifications go with them, and for a student their record, applications, placements, hours and the conversations about those. Messages they wrote on other people's conversations and concerns they raised stay, shown as written by a deleted account. An organisation whose only admin is deleted has no admin until T-Placement invites one; its members are told to get in touch.
+Accounts are deleted by hand too, in the Supabase dashboard (Authentication, Users, Delete user), never from the app. Their profile, memberships and notifications go with them, and for a student their record, applications, placements, hours and the conversations about those. Messages they wrote on other people's conversations and concerns they raised stay, shown as written by a deleted account. An organisation whose only admin is deleted has no admin until T-Placement makes one of its people an admin, on the employer's page. T-Placement's admins are told, and so are its members when they open their team page.
 
 ## How it is put together
 
@@ -91,6 +93,9 @@ Next.js is pinned at exactly 16.4.6. A newer version built without complaint and
 | `20261204102300_a_suspended_college_approves_nothing.sql` | A placement is approved automatically only while the student's college is verified |
 | `20261204102400_concern_history_for_every_admin.sql` | Every admin reads the history of a concern that names nobody |
 | `20261204102500_concerns_counted_only_by_who_may_read_them.sql` | Concerns and the audit log are read through functions, so nobody can count the rows kept from them |
+| `20261204102600_blank_means_nothing_to_read.sql` | An answer that is needed must have something a person can read: characters that show as nothing do not count |
+| `20261204102700_a_way_out_of_every_organisation.sql` | Anyone can leave an organisation, except its only admin while others are in it; T-Placement can make one of an organisation's people its admin, and is told when an organisation has none |
+| `20261204102800_a_reinstated_college_is_told_of_concerns.sql` | A college verified again is told of the concerns raised while it was suspended |
 
 Migrations are only ever added. One that has been pushed is never edited.
 
@@ -104,8 +109,8 @@ Reads are normal Supabase queries; row-level security filters what each person s
 | `create_employer_organisation` | Employer | Creates the organisation (waiting to be checked) with the caller as its admin |
 | `invite_to_organisation`, `cancel_invitation` | Organisation admins | Invites someone by email address; withdraws an invitation |
 | `invitation_preview`, `my_invitations`, `accept_invitation` | The person invited | Shows what is on offer; lists invitations waiting for their address; joins |
-| `set_membership_role` | Organisation admins | Makes a colleague an admin or a member |
-| `leave_organisation` | Anyone in an organisation | Leaves it. The only admin cannot leave until a colleague is an admin |
+| `set_membership_role` | Organisation admins, T-Placement admin | Makes someone in the organisation an admin or a member |
+| `leave_organisation` | Anyone in an organisation | Leaves it. While others are in it, its only admin cannot leave until one of them is an admin |
 | `organisation_members` | Members, T-Placement admin | The people in an organisation, with their sign-in addresses |
 | `resubmit_organisation` | Organisation admins | Asks T-Placement to look again after a rejection |
 | `set_student_college_link` | College staff | Confirms or rejects a student who chose their college |
@@ -214,7 +219,7 @@ These were assumptions made while building. Change them if the colleges or the s
 - An employer can only be verified once it has a safeguarding lead, checked insurance that has not expired, and a checked risk assessment. Once verified, its name and its Companies House and charity numbers can only be changed by T-Placement.
 - A person belongs to one organisation.
 - Only an organisation's admins can invite and remove people, change roles, and give or delete the documents for its checks. Any member can work on listings, applications, placements and messages.
-- Only a verified organisation can invite people. Anyone can leave an organisation except its only admin.
+- Only a verified organisation can invite people. Anyone can leave an organisation, except its only admin while others are still in it. When an organisation is left with no admin, T-Placement's admins are told, and can make one of its people its admin.
 - An employer can make offers, start placements, confirm hours and publish listings only while it is verified and has checked insurance that is in date.
 - Changing the organisation's name or Companies House or charity number before it is verified sends its documents back to be checked.
 - While T-Placement has suspended an organisation (or sent an employer it had verified back to be checked), its details, its published listings and its people's names cannot be changed: students and colleges still read them. Drafts, documents, the safeguarding lead, pausing and closing still can.
@@ -223,6 +228,7 @@ These were assumptions made while building. Change them if the colleges or the s
 - Sign-up asks only for an email address. People give their name once they have proved they own it, so nobody can put a name on someone else's address.
 - A concern is never shown to the person it is about.
 - Listings need a description of 50+ characters, a route, a postcode and a start date to go live. A closed listing cannot be reopened.
+- Only what a person can read counts as an answer. Characters that show as nothing (zero-width spaces, Braille blanks and the like) are not counted, nor is white space at either end. A description's 50 characters are counted the same way.
 - An employer can make more offers than a listing has places. The listing closes when the places are filled. If a student then gives up their place, the listing comes back paused, unless the employer closed it for good.
 - A conversation closes when the application or placement it is about is over, and waits until the student's college has confirmed the student. An employer that is not verified cannot write.
 - A student needs a college that has confirmed them before they can apply, accept an offer or record a placement they found themselves.
@@ -230,4 +236,5 @@ These were assumptions made while building. Change them if the colleges or the s
 - Hours that have been confirmed cannot be changed.
 - When a self-found placement's employer isn't on T-Placement, the college confirms the hours.
 - Colleges can choose `auto_verified` approval mode, which approves platform placements with verified employers automatically, but only while T-Placement has the college verified.
+- A suspended college cannot read concerns. When T-Placement verifies it again, its staff are told of the concerns raised in the meantime.
 - Locations are stored as latitude and longitude, not PostGIS. Distance search can be added either way.
