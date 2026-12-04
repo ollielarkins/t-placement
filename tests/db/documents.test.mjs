@@ -1,18 +1,23 @@
 // Document files: who can upload, read and delete them, how a documents row is tied to its
 // file, and the admin check. The Storage API checks permissions by running an insert, select
 // or delete on storage.objects as the signed-in role, so that is what these tests do.
+// An organisation's admins add and remove its documents; its plain members only read them
+// (document-files.test.mjs has the tests for that rule and for what holds when a file is
+// really written).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import {
-  BUCKET, asOwner, open, sleep, rows, count, ownerRows, rpc, daysFromToday, todayIso,
+  BUCKET, asOwner, sleep, rows, count, ownerRows, rpc, daysFromToday, todayIso,
   createUser, makeAdmin, makeCollege, makeStudent, makeEmployer,
   newPath, upload, visibleFiles, removeFile, addDocument, uploadDocument,
 } from './helpers.mjs';
 
 const id = {};
 const path = {};
+
+const NOT_AN_ADMIN = /Only an organisation's admins can add its documents/;
 
 // Remove file rows the way the Storage API can and plain SQL cannot.
 const storageDelete = (where, params) => asOwner(async (q) => {
@@ -43,28 +48,29 @@ test('the bucket is private, capped at 10 MB and takes PDF, JPEG and PNG only', 
   assert.deepEqual(bucket.allowed_mime_types, ['application/pdf', 'image/jpeg', 'image/png']);
 });
 
-test('members upload into their own organisation folder and nowhere else', async () => {
+test('organisation admins upload into their own organisation folder and nowhere else', async () => {
   path.insurance = newPath(id.orgA);
   path.risk = newPath(id.orgA, 'jpg');
   path.spare = newPath(id.orgA, 'png');
   path.orgB = newPath(id.orgB);
   await upload(id.userA, path.insurance);
-  await upload(id.memberA, path.risk);
+  await upload(id.userA, path.risk);
   await upload(id.userA, path.spare);
   await upload(id.userB, path.orgB);
 
   for (const [who, user] of Object.entries({
-    'another employer': id.userB, 'a student': id.student, 'college staff': id.staff,
-    'a T-Placement admin': id.admin, 'someone signed out': null,
+    'a plain member': id.memberA, 'another employer': id.userB, 'a student': id.student, 'college staff': id.staff,
+    'a T-Placement admin': id.admin,
   })) {
-    await assert.rejects(upload(user, newPath(id.orgA)), /row-level security/, `${who} uploaded into organisation A's folder`);
+    await assert.rejects(upload(user, newPath(id.orgA)), NOT_AN_ADMIN, `${who} uploaded into organisation A's folder`);
   }
+  await assert.rejects(upload(null, newPath(id.orgA)), /row-level security/, 'someone signed out uploaded');
   await assert.rejects(upload(id.userA, newPath(id.orgA), 'some-other-bucket'), /row-level security|foreign key/);
 
-  // College staff are members of their college, so they have a folder of their own.
+  // The college's admin is an admin of the college, so the college has a folder of its own.
   path.college = newPath(id.college);
   await upload(id.staff, path.college);
-  await assert.rejects(upload(id.userA, newPath(id.college)), /row-level security/);
+  await assert.rejects(upload(id.userA, newPath(id.college)), NOT_AN_ADMIN);
 });
 
 test('a badly named file is refused cleanly, never with a cast error', async () => {
@@ -86,7 +92,7 @@ test('a badly named file is refused cleanly, never with a cast error', async () 
     '',
   ];
   for (const name of bad) {
-    await assert.rejects(upload(id.userA, name), /row-level security/, `accepted or threw oddly: ${JSON.stringify(name)}`);
+    await assert.rejects(upload(id.userA, name), /not a name a document file can have/, `accepted or threw oddly: ${JSON.stringify(name)}`);
   }
 });
 
@@ -113,17 +119,18 @@ test('a documents row needs an uploaded file in its own organisation folder', as
   await assert.rejects(addDocument(id.userA, id.orgA, 'insurance', newPath(id.orgA)), /Upload the file/);
   // Ben cannot register Ada's file, under either organisation.
   await assert.rejects(addDocument(id.userB, id.orgB, 'insurance', path.insurance), /does not belong/);
-  await assert.rejects(addDocument(id.userB, id.orgA, 'insurance', path.insurance), /row-level security/);
+  await assert.rejects(addDocument(id.userB, id.orgA, 'insurance', path.insurance), NOT_AN_ADMIN);
   // Ada cannot register Ben's file as hers, and college staff cannot register an employer's.
   await assert.rejects(addDocument(id.userA, id.orgA, 'insurance', path.orgB), /does not belong/);
   await assert.rejects(addDocument(id.staff, id.college, 'other', path.insurance), /does not belong/);
-  await assert.rejects(addDocument(id.staff, id.orgA, 'other', path.insurance), /row-level security/);
-  await assert.rejects(addDocument(id.student, id.orgA, 'other', path.insurance), /row-level security/);
-  await assert.rejects(addDocument(id.admin, id.orgA, 'other', path.insurance), /row-level security/);
+  await assert.rejects(addDocument(id.staff, id.orgA, 'other', path.insurance), NOT_AN_ADMIN);
+  await assert.rejects(addDocument(id.student, id.orgA, 'other', path.insurance), NOT_AN_ADMIN);
+  await assert.rejects(addDocument(id.admin, id.orgA, 'other', path.insurance), NOT_AN_ADMIN);
+  await assert.rejects(addDocument(id.memberA, id.orgA, 'other', path.insurance), NOT_AN_ADMIN);
   await assert.rejects(addDocument(null, id.orgA, 'other', path.insurance), /permission denied/);
 
   id.insurance = await addDocument(id.userA, id.orgA, 'insurance', path.insurance, daysFromToday(200));
-  id.risk = await addDocument(id.memberA, id.orgA, 'risk_assessment', path.risk);
+  id.risk = await addDocument(id.userA, id.orgA, 'risk_assessment', path.risk);
   await assert.rejects(addDocument(id.userA, id.orgA, 'other', path.insurance), /documents_storage_path_key/);
 
   const [doc] = await rows(id.userA, 'select uploaded_by, checked_at from public.documents where id = $1', [id.insurance]);
@@ -161,11 +168,11 @@ test('documents rows are private to the organisation and T-Placement admins', as
 test('a file cannot be deleted while a document points to it', async () => {
   assert.equal(await removeFile(id.userA, path.insurance), 0);
   assert.equal(await removeFile(id.memberA, path.risk), 0);
-  for (const user of [id.userB, id.staff, id.admin, id.student, null]) {
+  for (const user of [id.memberA, id.userB, id.staff, id.admin, id.student, null]) {
     assert.equal(await removeFile(user, path.spare), 0);
   }
-  // No document points at the spare file, so a member can clear it up.
-  assert.equal(await removeFile(id.memberA, path.spare), 1);
+  // No document points at the spare file, so the organisation's admin can clear it up.
+  assert.equal(await removeFile(id.userA, path.spare), 1);
 });
 
 test('only T-Placement admins can check a document', async () => {
@@ -241,11 +248,12 @@ test('a checked document and its file can no longer be deleted by the organisati
 test('deleting an unchecked document: the row first, then the file', async () => {
   const doc = await uploadDocument(id.userA, id.orgA, 'other');
   assert.equal(await removeFile(id.userA, doc.path), 0);
-  for (const user of [id.userB, id.staff, id.student, id.admin]) {
+  for (const user of [id.memberA, id.userB, id.staff, id.student, id.admin]) {
     assert.equal(await count(user, 'delete from public.documents where id = $1', [doc.id]), 0);
   }
-  assert.equal(await count(id.memberA, 'delete from public.documents where id = $1', [doc.id]), 1);
-  assert.equal(await removeFile(id.memberA, doc.path), 1);
+  assert.equal(await count(id.userA, 'delete from public.documents where id = $1', [doc.id]), 1);
+  assert.equal(await removeFile(id.memberA, doc.path), 0);
+  assert.equal(await removeFile(id.userA, doc.path), 1);
 });
 
 test('a document whose file has gone cannot be checked', async () => {
@@ -258,21 +266,21 @@ test('a document whose file has gone cannot be checked', async () => {
 
 test('a file being deleted at the very moment of the check is noticed', async () => {
   const { user, org } = await makeEmployer('docs-race@example.test', 'Docs Race Ltd');
-  const racePath = newPath(org);
-  await upload(user, racePath);
-  // The member starts deleting the file (nothing points at it yet) but the delete has not
-  // finished...
-  const deleting = await open(user);
-  await deleting.q('delete from storage.objects where bucket_id = $1 and name = $2', [BUCKET, racePath]);
-  // ...saves a document for it, which can still see the file...
-  const doc = await addDocument(user, org, 'insurance', racePath, daysFromToday(100));
-  // ...and the admin checks that document before the delete completes.
-  const checking = rpc(id.admin, 'admin_check_document', { p_document_id: doc }).then(() => ({}), (error) => ({ error }));
-  await sleep(200);
-  await deleting.commit();
-  const outcome = await checking;
+  const doc = await uploadDocument(user, org, 'insurance', daysFromToday(100));
+  // The organisation cannot delete a file a document points at, so this is a trusted role
+  // (someone closing the account, say). Its delete has started but not finished when the
+  // admin checks the document.
+  const outcome = await asOwner(async (q) => {
+    await q('begin');
+    await q("select set_config('storage.allow_delete_query', 'true', true)");
+    await q('delete from storage.objects where bucket_id = $1 and name = $2', [BUCKET, doc.path]);
+    const checking = rpc(id.admin, 'admin_check_document', { p_document_id: doc.id }).then(() => ({}), (error) => ({ error }));
+    await sleep(200);
+    await q('commit');
+    return checking;
+  });
   assert.match(outcome.error?.message ?? '', /file for this document is missing/);
-  const [row] = await ownerRows('select checked_at from public.documents where id = $1', [doc]);
+  const [row] = await ownerRows('select checked_at from public.documents where id = $1', [doc.id]);
   assert.equal(row.checked_at, null);
 });
 
@@ -285,7 +293,7 @@ test('an organisation folder holds at most 200 files', async () => {
   );
   const last = newPath(org);
   await upload(user, last);
-  await assert.rejects(upload(user, newPath(org)), /row-level security/);
+  await assert.rejects(upload(user, newPath(org)), /folder is full/);
   // Other organisations are not affected, and clearing a file makes room again.
   await upload(id.userB, newPath(id.orgB));
   assert.equal(await removeFile(user, last), 1);
@@ -295,7 +303,7 @@ test('an organisation folder holds at most 200 files', async () => {
 test('someone removed from the organisation loses the files straight away', async () => {
   assert.equal(await count(id.userA, 'delete from public.memberships where user_id = $1 and organisation_id = $2', [id.memberA, id.orgA]), 1);
   assert.deepEqual(await visibleFiles(id.memberA), []);
-  await assert.rejects(upload(id.memberA, newPath(id.orgA)), /row-level security/);
+  await assert.rejects(upload(id.memberA, newPath(id.orgA)), NOT_AN_ADMIN);
   assert.equal((await rows(id.memberA, 'select 1 from public.documents')).length, 0);
 });
 

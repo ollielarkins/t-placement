@@ -202,6 +202,18 @@ export const visibleFiles = async (userId) =>
 export const removeFile = (userId, path) =>
   count(userId, 'delete from storage.objects where bucket_id = $1 and name = $2', [BUCKET, path]);
 
+// What the Storage API does once the bytes of an upload have arrived: it writes the row
+// itself, with its own trusted role (no signed-in user), naming the uploader as the owner and
+// replacing a file of the same name. Through a signed upload URL this is the only step that
+// runs when the file arrives: the check as the user was made when the URL was signed.
+export const storeFile = (uploader, path, bucket = BUCKET) =>
+  ownerRows(
+    `insert into storage.objects (bucket_id, name, owner, owner_id, version)
+     values ($1, $2, $3::uuid, ($3::uuid)::text, gen_random_uuid()::text)
+     on conflict (bucket_id, name) do update
+       set version = excluded.version, owner = excluded.owner, owner_id = excluded.owner_id`,
+    [bucket, path, uploader]);
+
 export const addDocument = (userId, organisation, kind, path, expiresOn = null) =>
   rows(userId,
     `insert into public.documents (organisation_id, kind, storage_path, file_name, expires_on)
