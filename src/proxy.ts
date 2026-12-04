@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { contentSecurityPolicy } from "@/lib/content-security-policy";
 import { DOWNLOAD_CONTENT_SECURITY_POLICY, MAX_FORM_POST_BYTES } from "@/lib/documents/files";
 import { siteOrigin, supabaseKey, supabaseUrl } from "@/lib/env";
 import { isSessionCookie, isSignedOutSession, sessionCookieOptions, SIGNED_OUT_COOKIE } from "@/lib/supabase/cookies";
@@ -44,24 +45,6 @@ function matches(pathname: string, prefixes: string[]): boolean {
   return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 
-function contentSecurityPolicy(nonce: string): string {
-  const dev = process.env.NODE_ENV === "development";
-  return [
-    "default-src 'self'",
-    // 'unsafe-eval' is only for the development server's live reload.
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
-    dev ? "style-src 'self' 'unsafe-inline'" : `style-src 'self' 'nonce-${nonce}'`,
-    "img-src 'self' blob: data:",
-    "font-src 'self'",
-    "connect-src 'self'",
-    "object-src 'none'",
-    "base-uri 'self'",
-    "form-action 'self'",
-    "frame-ancestors 'none'",
-    ...(dev ? [] : ["upgrade-insecure-requests"]),
-  ].join("; ");
-}
-
 // Uploaded documents are downloaded from /files/<id> (src/app/files/[id]/route.ts).
 const DOWNLOAD_PATH = /^\/files\/[^/]+$/;
 
@@ -73,7 +56,12 @@ export async function proxy(request: NextRequest) {
   // An uploaded file is untrusted, so a download gets a policy that allows nothing at all
   // instead of the one for our own pages. It has to be chosen here: a header set by the
   // proxy is kept, and the same header set later by the route is dropped.
-  const csp = DOWNLOAD_PATH.test(pathname) ? DOWNLOAD_CONTENT_SECURITY_POLICY : contentSecurityPolicy(nonce);
+  const csp = DOWNLOAD_PATH.test(pathname)
+    ? DOWNLOAD_CONTENT_SECURITY_POLICY
+    : contentSecurityPolicy(nonce, {
+        development: process.env.NODE_ENV === "development",
+        https: siteOrigin().startsWith("https://"),
+      });
   const pendingCookies: PendingCookie[] = [];
   const extraHeaders: Record<string, string> = {};
 

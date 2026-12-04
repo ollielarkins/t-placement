@@ -157,6 +157,37 @@ test("a session whose access token has run out is refreshed on the next page loa
   await expect(page.getByRole("heading", { name: "Hello, Still" })).toBeVisible();
 });
 
+test("a menu link followed after the session has ended goes to sign-in, and signing in comes back", async ({ page, context }) => {
+  const employer = await createEmployer("ended-link");
+  await signIn(page, employer.email);
+  await page.goto("/employer");
+  await page.evaluate(() => {
+    (window as unknown as { stillHere?: boolean }).stillHere = true;
+  });
+  const problems: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") problems.push(message.text());
+  });
+
+  // The session ends while the page is open (signed out in another tab, say).
+  await context.clearCookies();
+  await page.getByRole("navigation").getByRole("link", { name: "Organisation" }).click();
+  await expect(page).toHaveURL("/sign-in?next=%2Femployer%2Forganisation");
+  await expect(page.getByLabel("Email address")).toBeVisible();
+  // The move is made in the page, as it is on the live site: the answer is a redirect, and
+  // the page follows it without being loaded again, so a mark left on it is still there.
+  // If the redirect could not be followed, Next.js would log an error and load the whole
+  // page instead.
+  expect(await page.evaluate(() => (window as unknown as { stillHere?: boolean }).stillHere)).toBe(true);
+  expect(problems).toEqual([]);
+
+  await page.getByLabel("Email address").fill(employer.email);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL("/employer/organisation");
+  await expect(page.getByRole("heading", { name: employer.organisationName })).toBeVisible();
+});
+
 test("signing out works even when the access token has run out", async ({ page, context }) => {
   const employer = await createEmployer("expired-signout");
   await signIn(page, employer.email);
