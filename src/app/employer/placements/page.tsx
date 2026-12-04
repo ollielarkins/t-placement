@@ -74,7 +74,7 @@ export default async function PlacementsPage({ searchParams }: PageProps<"/emplo
                   <Td>
                     {dateRange(placement.start_date, placement.end_date) || <span className="text-muted">Not set</span>}
                   </Td>
-                  <Td>
+                  <Td className="whitespace-nowrap">
                     <StatusBadge status={placement.status} labels={PLACEMENT_STATUS} />
                   </Td>
                   <Td>

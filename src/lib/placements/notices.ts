@@ -56,3 +56,30 @@ export function hoursNotice(
       return null;
   }
 }
+
+// The messages above that say "You confirmed ...".
+export function namesConfirmedDays(notice: string | string[] | undefined): boolean {
+  return notice === HOURS_CONFIRMED || notice === HOURS_SOME_CHANGED || notice === HOURS_SOME_FAILED;
+}
+
+// The same message, once the database has been asked what the person confirmed in the
+// stretch of time the address gives (see confirmedWindow in words.ts).
+//
+// "You confirmed ..." is only said when the database bears it out. With no time in the
+// address, or a time in which this person confirmed nothing on this placement, the address
+// has been changed by hand or belongs to another placement: then only the part about what
+// was not confirmed is kept, if there is one.
+//
+// `confirmed` is null when the address gave no time, or when that time holds more days
+// than one press of a button could have confirmed (hoursConfirmedIn in hours.ts).
+export function hoursOutcome(
+  notice: string | string[] | undefined,
+  hasWindow: boolean,
+  confirmed: readonly { work_date: string; hours: number }[] | null,
+): HoursNotice | null {
+  const outcome = hoursNotice(notice, confirmed);
+  if (!outcome || !namesConfirmedDays(notice)) return outcome;
+  const borneOut = hasWindow && (confirmed === null || confirmed.length > 0);
+  if (borneOut) return outcome;
+  return outcome.problem ? { problem: outcome.problem } : null;
+}

@@ -63,8 +63,10 @@ export function HoursCard({ placement, log, outcome, allHref, showingAll }: Hour
       ) : null}
 
       <div className="mt-4">
+        {/* Styled through the stylesheet (the security policy allows no inline styles): a
+            pale track with the brand's dark teal for what is done. */}
         <progress
-          className="block h-3 w-full accent-teal-dark"
+          className="block h-3 w-full appearance-none overflow-hidden rounded-full bg-line [&::-moz-progress-bar]:bg-teal-dark [&::-webkit-progress-bar]:bg-line [&::-webkit-progress-value]:bg-teal-dark"
           max={placement.hours_target}
           value={Math.min(totals.confirmed, placement.hours_target)}
           aria-label="Hours confirmed towards the target"
@@ -175,7 +177,9 @@ function EntryRow({ entry, children }: { entry: HoursEntry; children?: ReactNode
         {entry.note ? entry.note : <span className="text-muted">No note</span>}
       </Td>
       <Td>
-        <StatusBadge status={entry.status} labels={HOURS_STATUS} />
+        <span className="whitespace-nowrap">
+          <StatusBadge status={entry.status} labels={HOURS_STATUS} />
+        </span>
         {entry.status === "confirmed" && entry.reviewed_at ? (
           <span className="mt-1 block text-muted">on {dayOf(entry.reviewed_at)}</span>
         ) : null}
