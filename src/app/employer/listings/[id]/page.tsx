@@ -1,15 +1,156 @@
 import type { Metadata } from "next";
-import { EmptyState, PageHeader } from "@/components/ui/display";
+import { notFound } from "next/navigation";
+import { FlashNotice } from "@/components/flash";
+import { ActionButton } from "@/components/pipeline/action-button";
+import { ListingPreview } from "@/components/pipeline/listing-preview";
+import { PublishChecklist } from "@/components/pipeline/publish-checklist";
+import { ButtonLink } from "@/components/ui/button";
+import { Card, CardTitle, Notice, PageHeader, StatusBadge, TextLink } from "@/components/ui/display";
+import { applicationsLink } from "@/lib/applications/links";
 import { requireEmployer } from "@/lib/auth/session";
+import { formatDateTime } from "@/lib/format";
+import { LISTING_STATUS } from "@/lib/labels";
+import { closeListingLink, deleteListingLink, editListingLink } from "@/lib/listings/links";
+import { LISTING_NOTICES } from "@/lib/listings/notices";
+import { databaseToday, publishChecks, readyToPublish } from "@/lib/listings/publish";
+import { getListing, type Listing } from "@/lib/listings/queries";
+import { applicationsCount, placesFilled } from "@/lib/listings/words";
+import { pauseListing, publishListing } from "../actions";
 
-export const metadata: Metadata = { title: "Listing" };
+export async function generateMetadata({ params }: PageProps<"/employer/listings/[id]">): Promise<Metadata> {
+  const [{ organisation }, { id }] = await Promise.all([requireEmployer(), params]);
+  const listing = await getListing(organisation.id, id);
+  return { title: listing?.title ?? "Listing" };
+}
 
-export default async function ListingPage() {
-  await requireEmployer();
+// What each status means for students, in a sentence.
+function statusMeaning(listing: Listing, today: string, organisationVerified: boolean): string {
+  switch (listing.status) {
+    case "draft":
+      return "This is a draft. Students cannot see it yet.";
+    case "live":
+      // A listing can be left live while its organisation is waiting to be verified again.
+      // Students only ever see the listings of verified employers.
+      if (!organisationVerified) return "This listing is live, but students cannot see it until your organisation is verified.";
+      return listing.closing_date && listing.closing_date < today
+        ? "Students can see this listing, but the closing date has passed so they can no longer apply."
+        : "Students can see this listing and apply.";
+    case "paused":
+      return "Nobody can apply while this listing is paused.";
+    case "closed":
+      return "Nobody else can apply. A closed listing cannot be reopened or changed.";
+  }
+}
+
+export default async function ListingPage({ params, searchParams }: PageProps<"/employer/listings/[id]">) {
+  const [{ organisation }, { id }, { notice }] = await Promise.all([requireEmployer(), params, searchParams]);
+  const listing = await getListing(organisation.id, id);
+  if (!listing) notFound();
+
+  const today = databaseToday();
+  const checks = publishChecks(listing, organisation.status, today);
+  const canPublish = readyToPublish(checks);
+  const waitingToGoLive = listing.status === "draft" || listing.status === "paused";
+  const fields = { listing_id: listing.id };
+  const filled = placesFilled(listing.places, listing.applications.accepted);
+
   return (
     <>
-      <PageHeader title="Listing" />
-      <EmptyState title="This page is being built" />
+      <FlashNotice notice={notice} messages={LISTING_NOTICES} />
+      <PageHeader title={listing.title} back={{ href: "/employer/listings", label: "listings" }} />
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <ListingPreview listing={listing} organisationName={organisation.name} />
+        </div>
+
+        <div className="space-y-6">
+          <Card>
+            <CardTitle>Status</CardTitle>
+            <p className="mt-3">
+              <StatusBadge status={listing.status} labels={LISTING_STATUS} />
+            </p>
+            <p className="mt-3 text-sm">{statusMeaning(listing, today, organisation.status === "verified")}</p>
+            {listing.status === "live" && organisation.status !== "verified" ? (
+              <p className="mt-2 text-sm">
+                <TextLink href="/employer/organisation/verification">See what we need from you</TextLink>
+              </p>
+            ) : null}
+            {filled && listing.status !== "draft" ? (
+              <p className="mt-2 text-sm">
+                <span className="font-semibold text-navy">{filled}</span>
+                {/* Only reached by lowering the number of places to those already taken:
+                    the listing does not close by itself then. */}
+                {listing.status === "live" && organisation.status === "verified"
+                  ? " Students can still apply until you pause or close the listing."
+                  : null}
+              </p>
+            ) : null}
+            {listing.published_at ? (
+              <p className="mt-2 text-sm text-muted">First published on {formatDateTime(listing.published_at)}.</p>
+            ) : null}
+
+            {waitingToGoLive ? (
+              <div className="mt-6">
+                <h3 className="text-base font-semibold">
+                  {listing.status === "draft" ? "Before you can publish" : "Before you can publish again"}
+                </h3>
+                <div className="mt-3">
+                  <PublishChecklist checks={checks} />
+                </div>
+                {organisation.status === "verified" ? null : (
+                  <div className="mt-4">
+                    <Notice tone="warning" title="You cannot publish yet">
+                      We check every employer before students can see their listings.{" "}
+                      <TextLink href="/employer/organisation/verification">See what we need from you</TextLink>
+                    </Notice>
+                  </div>
+                )}
+              </div>
+            ) : null}
+
+            {listing.status === "closed" ? null : (
+              <div className="mt-6 space-y-3">
+                {waitingToGoLive && canPublish ? (
+                  <ActionButton action={publishListing} fields={fields}>
+                    {listing.status === "draft" ? "Publish listing" : "Publish listing again"}
+                  </ActionButton>
+                ) : null}
+                {listing.status === "live" ? (
+                  <ActionButton action={pauseListing} fields={fields} variant="secondary">
+                    Pause listing
+                  </ActionButton>
+                ) : null}
+                <p className="flex flex-wrap gap-3">
+                  <ButtonLink href={editListingLink(listing.id)} variant="secondary">
+                    Change listing
+                  </ButtonLink>
+                  {listing.status === "draft" ? (
+                    <ButtonLink href={deleteListingLink(listing.id)} variant="secondary">
+                      Delete draft
+                    </ButtonLink>
+                  ) : (
+                    <ButtonLink href={closeListingLink(listing.id)} variant="secondary">
+                      Close listing
+                    </ButtonLink>
+                  )}
+                </p>
+              </div>
+            )}
+          </Card>
+
+          <Card>
+            <CardTitle>Applications</CardTitle>
+            <p className="mt-3 text-sm">{applicationsCount(listing.applications.total, listing.applications.fresh)}</p>
+            {listing.applications.total > 0 ? (
+              <p className="mt-3 text-sm">
+                <TextLink href={applicationsLink({ listing: listing.id, status: "all" })}>
+                  See the applications for this listing
+                </TextLink>
+              </p>
+            ) : null}
+          </Card>
+        </div>
+      </div>
     </>
   );
 }
