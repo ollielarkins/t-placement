@@ -109,6 +109,16 @@ export const MEMBERSHIP_ROLE_IN_A_SENTENCE: Record<Enums["membership_role"], str
   member: "a member",
 };
 
+// The categories of a concern inside a sentence: "a concern about health and safety".
+// (REPORT_CATEGORIES, further down, has them as the choices on a form.)
+export const REPORT_CATEGORIES_IN_A_SENTENCE: Record<Enums["report_category"], string> = {
+  safeguarding: "safeguarding",
+  conduct: "behaviour or conduct",
+  health_and_safety: "health and safety",
+  listing: "a listing",
+  other: "something else",
+};
+
 export const DOCUMENT_KINDS: Record<Enums["document_kind"], string> = {
   insurance: "Employer's liability insurance",
   risk_assessment: "Risk assessment",
@@ -122,15 +132,6 @@ export const REPORT_CATEGORIES: Record<Enums["report_category"], string> = {
   health_and_safety: "Health and safety",
   listing: "A problem with a listing",
   other: "Something else",
-};
-
-// The same categories inside a sentence: "a concern about health and safety".
-export const REPORT_CATEGORIES_IN_A_SENTENCE: Record<Enums["report_category"], string> = {
-  safeguarding: "safeguarding",
-  conduct: "behaviour or conduct",
-  health_and_safety: "health and safety",
-  listing: "a listing",
-  other: "something else",
 };
 
 export const REMOTE_MODES: Record<Enums["remote_mode"], string> = {

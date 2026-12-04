@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   afterJoining,
@@ -157,5 +159,34 @@ describe("the line that says invitations are waiting", () => {
     expect(waitingLead(10, true)).toBe(
       `You have more than 10 invitations waiting. If one is from the organisation you work for, ${advice}`,
     );
+  });
+});
+
+// The refusals are recognised by the database's own words. This reads the migrations and
+// checks those words are still there, so a reworded message cannot quietly stop being
+// recognised.
+describe("the database's refusals that the app knows by their words", () => {
+  const folder = fileURLToPath(new URL("../../supabase/migrations/", import.meta.url));
+  const sql = readdirSync(folder)
+    .filter((name) => name.endsWith(".sql"))
+    .map((name) => readFileSync(`${folder}${name}`, "utf8"))
+    .join("\n");
+
+  it("are still raised by accept_invitation, word for word", () => {
+    for (const message of [
+      "This invitation is invalid or has expired.",
+      "This invitation was sent to a different email address.",
+      "You already belong to another organisation.",
+      "This account is already set up as %.",
+    ]) {
+      expect(sql, message).toContain(`raise exception '${message}'`);
+    }
+  });
+
+  it("are each handled: sent to the invitation's page, or given advice", () => {
+    expect(invitationPageExplains("This invitation is invalid or has expired.")).toBe(true);
+    expect(invitationPageExplains("This invitation was sent to a different email address.")).toBe(true);
+    expect(joinRefusal("You already belong to another organisation.")).not.toBe("You already belong to another organisation.");
+    expect(joinRefusal("This account is already set up as college.")).not.toBe("This account is already set up as college.");
   });
 });
