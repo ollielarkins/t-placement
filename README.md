@@ -96,6 +96,10 @@ Next.js is pinned at exactly 16.4.6. A newer version built without complaint and
 | `20261204102600_blank_means_nothing_to_read.sql` | An answer that is needed must have something a person can read: characters that show as nothing do not count |
 | `20261204102700_a_way_out_of_every_organisation.sql` | Anyone can leave an organisation, except its only admin while others are in it; T-Placement can make one of an organisation's people its admin, and is told when an organisation has none |
 | `20261204102800_a_reinstated_college_is_told_of_concerns.sql` | A college verified again is told of the concerns raised while it was suspended |
+| `20261204102900_names_on_threads_as_written.sql` | A thread shows each person who wrote on it by the name they had on their side: someone who has left keeps the name they had when they left |
+| `20261204103000_tplacement_pause_outlasts_a_full_listing.sql` | T-Placement's pause outlasts a listing filling up: when a place comes free, the listing reopens still paused by T-Placement |
+| `20261204103100_messages_and_concerns_need_words.sql` | A message or a concern must have something a person can read |
+| `20261204103200_tplacement_invitations_end_with_a_hold.sql` | Invitations T-Placement sent to an organisation are withdrawn when the organisation goes on hold |
 
 Migrations are only ever added. One that has been pushed is never edited.
 
@@ -130,7 +134,7 @@ Reads are normal Supabase queries; row-level security filters what each person s
 | `decide_placement` | College staff | Approves or rejects. Nothing starts without this |
 | `set_placement_status` | Employer, college, student | Start, pause, resume, end early, complete, cancel |
 | `log_hours`, `review_hours` | Student, employer | Hours logged daily and confirmed as shown; completion needs confirmed hours to reach the target |
-| `thread_participants` | Anyone who can read the thread | Who has written on a message thread, and which side they are on |
+| `thread_participants` | Anyone who can read the thread | Who has written on a message thread, which side they are on, and the name they had on that side |
 | `national_placement_stats` | DfE | Supply and demand by region and route; figures of 1 to 4 are hidden |
 
 Notifications are written to the `notifications` table by these functions and shown in the app. Sending them as emails comes in a later phase.
@@ -219,16 +223,17 @@ These were assumptions made while building. Change them if the colleges or the s
 - An employer can only be verified once it has a safeguarding lead, checked insurance that has not expired, and a checked risk assessment. Once verified, its name and its Companies House and charity numbers can only be changed by T-Placement.
 - A person belongs to one organisation.
 - Only an organisation's admins can invite and remove people, change roles, and give or delete the documents for its checks. Any member can work on listings, applications, placements and messages.
-- Only a verified organisation can invite people. Anyone can leave an organisation, except its only admin while others are still in it. When an organisation is left with no admin, T-Placement's admins are told, and can make one of its people its admin.
+- Only a verified organisation can invite people. Invitations T-Placement sent are withdrawn when an organisation is suspended or sent back to be checked; T-Placement can invite someone again during the hold, on purpose. Anyone can leave an organisation, except its only admin while others are still in it. When an organisation is left with no admin, T-Placement's admins are told, and can make one of its people its admin.
+- Someone who has left an organisation is shown on the threads they wrote on by the name they had when they left, whatever they call themselves afterwards. People who left before names were kept this way are shown by their side, such as "A colleague".
 - An employer can make offers, start placements, confirm hours and publish listings only while it is verified and has checked insurance that is in date.
 - Changing the organisation's name or Companies House or charity number before it is verified sends its documents back to be checked.
 - While T-Placement has suspended an organisation (or sent an employer it had verified back to be checked), its details, its published listings and its people's names cannot be changed: students and colleges still read them. Drafts, documents, the safeguarding lead, pausing and closing still can.
-- A listing T-Placement pauses stays paused until T-Placement makes it live again. The employer can still close it. Listings paused by a suspension come back to the employer once it is verified again.
+- A listing T-Placement pauses stays paused until T-Placement makes it live again, also when it fills up and a place then comes free. The employer can still close it. Listings paused by a suspension come back to the employer once it is verified again.
 - Nobody can change their own sign-in address.
 - Sign-up asks only for an email address. People give their name once they have proved they own it, so nobody can put a name on someone else's address.
 - A concern is never shown to the person it is about.
 - Listings need a description of 50+ characters, a route, a postcode and a start date to go live. A closed listing cannot be reopened.
-- Only what a person can read counts as an answer. Characters that show as nothing (zero-width spaces, Braille blanks and the like) are not counted, nor is white space at either end. A description's 50 characters are counted the same way.
+- Only what a person can read counts as an answer, a message or a concern. Characters that show as nothing (zero-width spaces, Braille blanks and the like) are not counted, nor is white space at either end. A description's 50 characters are counted the same way.
 - An employer can make more offers than a listing has places. The listing closes when the places are filled. If a student then gives up their place, the listing comes back paused, unless the employer closed it for good.
 - A conversation closes when the application or placement it is about is over, and waits until the student's college has confirmed the student. An employer that is not verified cannot write.
 - A student needs a college that has confirmed them before they can apply, accept an offer or record a placement they found themselves.
