@@ -103,8 +103,7 @@ test('so does a new Companies House or charity number', async () => {
 
 test('rejected, renamed and resubmitted: nothing is verified until the documents are checked again', async () => {
   const employer = await readyEmployer();
-  await setOrganisationStatus(id.admin, employer.org, 'verified');
-  await setOrganisationStatus(id.admin, employer.org, 'rejected', 'We no longer accept this company.');
+  await setOrganisationStatus(id.admin, employer.org, 'rejected', 'We could not confirm this company.');
   assert.deepEqual(await checkedDocuments(employer.org), ['insurance', 'risk_assessment']);
 
   assert.equal(await count(employer.user, "update public.organisations set name = 'Brand New Name Ltd' where id = $1", [employer.org]), 1);
@@ -112,6 +111,15 @@ test('rejected, renamed and resubmitted: nothing is verified until the documents
   assert.deepEqual(await checkedDocuments(employer.org), []);
   await assert.rejects(setOrganisationStatus(id.admin, employer.org, 'verified'), refused('P0001', /It still needs: a checked insurance document/));
   assert.equal(await statusOf(employer.org), 'pending');
+
+  // One that had been verified cannot change its details at all once T-Placement has
+  // stopped it (on-hold.test.mjs), so its old checks never meet a new name.
+  const stopped = await readyEmployer();
+  await setOrganisationStatus(id.admin, stopped.org, 'verified');
+  await setOrganisationStatus(id.admin, stopped.org, 'rejected', 'We no longer accept this company.');
+  await assert.rejects(count(stopped.user, "update public.organisations set name = 'Another New Name Ltd' where id = $1", [stopped.org]),
+    refused('P0001', /^Your organisation's details cannot be changed while it is not verified\. Contact T-Placement\.$/));
+  assert.deepEqual(await checkedDocuments(stopped.org), ['insurance', 'risk_assessment']);
 });
 
 test('a change made by T-Placement itself leaves the checks alone', async () => {
