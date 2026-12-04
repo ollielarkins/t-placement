@@ -12,7 +12,7 @@ export default async function WelcomePage() {
   return (
     <SimplePage title="Finish creating your account">
       <p className="mb-6">
-        Your email address <strong>{user.email}</strong> is confirmed. Check your name and choose a password.
+        Your email address <strong>{user.email}</strong> is confirmed. Tell us your name and choose a password.
       </p>
       <ActionForm action={finishAccount} values={{ full_name: profile?.full_name ?? "" }}>
         <TextField name="full_name" label="Full name" autoComplete="name" />

@@ -508,7 +508,6 @@ test("someone invited before they had an account signs up and is offered the org
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await page.getByRole("link", { name: "Create an employer account" }).click();
   await expect(page.getByRole("heading", { name: "Create an employer account" })).toBeVisible();
-  await page.getByLabel("Full name").fill("Morgan Newcomer");
   await page.getByLabel("Work email address").fill(email);
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
@@ -518,6 +517,7 @@ test("someone invited before they had an account signs up and is offered the org
   await expect(page.getByRole("heading", { name: "Confirm it is you" })).toBeVisible();
   await page.getByRole("button", { name: "Confirm my email address" }).click();
   await expect(page.getByRole("heading", { name: "Finish creating your account" })).toBeVisible();
+  await page.getByLabel("Full name").fill("Morgan Newcomer");
   await page.getByLabel("Choose a password").fill(PASSWORD);
   await page.getByRole("button", { name: "Save and continue" }).click();
 
