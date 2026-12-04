@@ -441,6 +441,72 @@ export async function notificationsFor(account: Pick<Account, "id">, kind: strin
   return data.map((row) => row.payload as Record<string, unknown>);
 }
 
+export type StoredNotification = {
+  id: string;
+  kind: string;
+  payload: Record<string, unknown>;
+  read_at: string | null;
+  created_at: string;
+};
+
+// Everything a person has been told, newest first, the order the notifications page uses.
+export async function inboxOf(account: Pick<Account, "id">): Promise<StoredNotification[]> {
+  const { data, error } = await adminClient()
+    .from("notifications")
+    .select("id, kind, payload, read_at, created_at")
+    .eq("user_id", account.id)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false });
+  if (error) throw new Error(`Could not read the notifications: ${error.message}`);
+  return data as StoredNotification[];
+}
+
+// How many of a person's notifications are still unread.
+export async function unreadCountOf(account: Pick<Account, "id">): Promise<number> {
+  return (await inboxOf(account)).filter((notification) => notification.read_at === null).length;
+}
+
+// Notifications written straight into the database, for the cases no workflow makes: a
+// long list, a kind the site has no words for, a payload that is not what it should be.
+// The first in the list is the oldest; they are a second apart, the last one just now.
+export async function addNotifications(
+  account: Pick<Account, "id">,
+  notifications: { kind: string; payload?: unknown; read?: boolean }[],
+): Promise<StoredNotification[]> {
+  const now = Date.now();
+  const { data, error } = await adminClient()
+    .from("notifications")
+    .insert(
+      notifications.map((notification, index) => {
+        const created = new Date(now - (notifications.length - 1 - index) * 1000).toISOString();
+        return {
+          user_id: account.id,
+          kind: notification.kind,
+          payload: notification.payload ?? {},
+          created_at: created,
+          read_at: notification.read ? created : null,
+        };
+      }),
+    )
+    .select("id, kind, payload, read_at, created_at");
+  if (error) throw new Error(`Could not add the notifications: ${error.message}`);
+  return (data as StoredNotification[]).toSorted((a, b) => a.created_at.localeCompare(b.created_at));
+}
+
+// A rejected employer's admin asks T-Placement to look again, the way the checks page does.
+export async function resubmitOrganisation(employer: Pick<Employer, "email" | "password" | "organisationId">) {
+  const client = await actingAs(employer);
+  const { error } = await client.rpc("resubmit_organisation", { p_organisation_id: employer.organisationId });
+  if (error) throw new Error(`Could not send the organisation for checking again: ${error.message}`);
+}
+
+// The employer confirms hours a student has logged.
+export async function confirmHours(employer: Pick<Account, "email" | "password">, hoursLogId: string) {
+  const client = await actingAs(employer);
+  const { error } = await client.rpc("review_hours", { p_hours_log_id: hoursLogId, p_confirm: true });
+  if (error) throw new Error(`Could not confirm the hours: ${error.message}`);
+}
+
 export async function organisationRow(organisationId: string) {
   const { data, error } = await adminClient()
     .from("organisations")
