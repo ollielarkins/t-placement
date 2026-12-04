@@ -14,6 +14,9 @@ import {
 } from "./support/world";
 
 test("the list of applications: tabs with counts, pages, and one listing at a time", async ({ page }) => {
+  // Setting this up takes a while: 27 listings are published and applied to, one at a time.
+  // On a busy machine, or on the Cloudflare build, the usual 45 seconds is not enough.
+  test.setTimeout(120_000);
   const employer = await verifiedEmployer("application-list");
   const college = await createCollege("application-list", { name: "Riverside College" });
   const student = await createStudent(college, "Alex Student");
