@@ -549,6 +549,13 @@ export async function addManyConcerns(from: Pick<Account, "id">, bodies: string[
   );
 }
 
+// T-Placement deletes someone's account, the way it would from Supabase's dashboard. What
+// they wrote on conversations that are not theirs stays, with no writer.
+export async function deleteAccount(account: Pick<Account, "id">) {
+  const { error } = await adminClient().auth.admin.deleteUser(account.id);
+  if (error) throw new Error(`Could not delete the account: ${error.message}`);
+}
+
 // One concern about nothing in particular, written straight into the database. Gives its id.
 export async function addConcern(from: Pick<Account, "id">, body: string): Promise<string> {
   const row = await done(

@@ -136,11 +136,13 @@ export function isReportStatus(value: unknown): value is ReportStatus {
   return typeof value === "string" && Object.hasOwn(CONCERN_MOVES, value);
 }
 
-// Who has the concern, in a sentence. Null while nobody has picked it up.
+// Who has the concern, in a sentence. Null while nobody has picked it up. An admin's
+// account can be deleted; the concern then keeps when it was handled, and no name.
 export function handledLine(concern: Pick<Concern, "status" | "handled">, when: (at: string) => string): string | null {
   if (!concern.handled) return null;
-  const by = concern.handled.by ?? "an admin whose account can no longer be read";
-  return concern.status === "closed"
-    ? `Closed by ${by} on ${when(concern.handled.at)}.`
-    : `Being looked into by ${by} since ${when(concern.handled.at)}.`;
+  const { by, at } = concern.handled;
+  const [what, since] = concern.status === "closed" ? ["Closed", "on"] : ["Being looked into", "since"];
+  return by
+    ? `${what} by ${by} ${since} ${when(at)}.`
+    : `${what} ${since} ${when(at)}, by an admin whose account has since been deleted.`;
 }

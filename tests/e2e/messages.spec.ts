@@ -17,6 +17,7 @@ import {
   applyTo,
   createCollege,
   createStudent,
+  deleteAccount,
   publishListing,
   sendMessage,
   setApplicationStatus,
@@ -93,6 +94,35 @@ test("a thread shows who said what, oldest first, and a reply marks the notifica
   await page.reload();
   await expect(messages).toHaveCount(6);
   await expect(notificationsLink(page)).toHaveText(new RegExp(`^Notifications\\s*${unreadBefore} unread$`));
+});
+
+test("what someone wrote before their account was deleted stays, with the side it came from", async ({ page }) => {
+  const employer = await verifiedEmployer("message-deleted");
+  const colleague = await addColleague(employer, "message-former", "member", "Robin Colleague");
+  const college = await createCollege("message-deleted");
+  const student = await createStudent(college, "Alex Student");
+  const applicationId = await applyTo(student, await publishListing(employer, { title: "Workshop assistant" }));
+  const threadId = await threadFor({ applicationId });
+
+  await sendMessage(student, threadId, "Hello, is there somewhere to park?");
+  await sendMessage(colleague, threadId, "Yes, behind the workshop.");
+  await sendMessage(college.staff, threadId, "Thank you. I am Alex's tutor.");
+  await deleteAccount(colleague);
+  await deleteAccount(college.staff);
+
+  await signIn(page, employer.email);
+  await page.goto(`/employer/applications/${applicationId}`);
+  await expect(messagesCard(page).getByRole("listitem")).toHaveText([
+    /^Alex Student, student on .*Hello, is there somewhere to park\?$/,
+    /^Deleted account on .*Yes, behind the workshop\.$/,
+    /^Deleted account, college staff on .*Thank you\. I am Alex's tutor\.$/,
+  ]);
+
+  // The list of conversations names the last writer the same way.
+  await page.goto("/employer/messages");
+  const conversation = page.getByRole("list", { name: "Conversations" }).getByRole("listitem").filter({ hasText: "Workshop assistant" });
+  await expect(conversation).toContainText("Deleted account, college staff on");
+  await expect(conversation).toContainText("Thank you. I am Alex's tutor.");
 });
 
 test("a message has to say something and fit in 5,000 characters", async ({ page }) => {

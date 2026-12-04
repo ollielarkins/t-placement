@@ -79,7 +79,7 @@ export default async function AdminConcernsPage({ searchParams }: PageProps<"/ad
                   Raised on {formatDateTime(concern.created_at)} by{" "}
                   {concern.raisedBy
                     ? `${concern.raisedBy.name ?? "someone with no name given"}${concern.raisedBy.role ? ` (${USER_ROLES[concern.raisedBy.role]})` : ""}`
-                    : "someone whose account can no longer be read"}
+                    : "an account that has since been deleted"}
                 </p>
                 <p className="mt-4 whitespace-pre-wrap break-words text-base">{concern.body}</p>
                 <div className="mt-4">

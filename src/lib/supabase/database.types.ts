@@ -267,14 +267,14 @@ isOneToOne: true
                   ]
                 },"messages": {
                   Row: {
-                    "body": string,"created_at": string,"id": string,"sender_id": string,"sender_side": string | null,"thread_id": string
+                    "body": string,"created_at": string,"id": string,"sender_id": string | null,"sender_side": string | null,"thread_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "body": string,"created_at"?: string,"id"?: string,"sender_id"?: string,"sender_side"?: string | null,"thread_id": string
+                    "body": string,"created_at"?: string,"id"?: string,"sender_id"?: string | null,"sender_side"?: string | null,"thread_id": string
                   }
                   Update: {
-                    "body"?: string,"created_at"?: string,"id"?: string,"sender_id"?: string,"sender_side"?: string | null,"thread_id"?: string
+                    "body"?: string,"created_at"?: string,"id"?: string,"sender_id"?: string | null,"sender_side"?: string | null,"thread_id"?: string
                   }
                   Relationships: [
                     {
@@ -437,14 +437,14 @@ isOneToOne: false
                   ]
                 },"reports": {
                   Row: {
-                    "about_user_id": string | null,"body": string,"category": Database["public"]['Enums']["report_category"],"created_at": string,"handled_at": string | null,"handled_by": string | null,"id": string,"listing_id": string | null,"placement_id": string | null,"raised_by": string,"status": Database["public"]['Enums']["report_status"]
+                    "about_user_id": string | null,"body": string,"category": Database["public"]['Enums']["report_category"],"created_at": string,"handled_at": string | null,"handled_by": string | null,"id": string,"listing_id": string | null,"placement_id": string | null,"raised_by": string | null,"status": Database["public"]['Enums']["report_status"]
                   }
                   ComputedFields: never
                   Insert: {
-                    "about_user_id"?: string | null,"body": string,"category": Database["public"]['Enums']["report_category"],"created_at"?: string,"handled_at"?: string | null,"handled_by"?: string | null,"id"?: string,"listing_id"?: string | null,"placement_id"?: string | null,"raised_by"?: string,"status"?: Database["public"]['Enums']["report_status"]
+                    "about_user_id"?: string | null,"body": string,"category": Database["public"]['Enums']["report_category"],"created_at"?: string,"handled_at"?: string | null,"handled_by"?: string | null,"id"?: string,"listing_id"?: string | null,"placement_id"?: string | null,"raised_by"?: string | null,"status"?: Database["public"]['Enums']["report_status"]
                   }
                   Update: {
-                    "about_user_id"?: string | null,"body"?: string,"category"?: Database["public"]['Enums']["report_category"],"created_at"?: string,"handled_at"?: string | null,"handled_by"?: string | null,"id"?: string,"listing_id"?: string | null,"placement_id"?: string | null,"raised_by"?: string,"status"?: Database["public"]['Enums']["report_status"]
+                    "about_user_id"?: string | null,"body"?: string,"category"?: Database["public"]['Enums']["report_category"],"created_at"?: string,"handled_at"?: string | null,"handled_by"?: string | null,"id"?: string,"listing_id"?: string | null,"placement_id"?: string | null,"raised_by"?: string | null,"status"?: Database["public"]['Enums']["report_status"]
                   }
                   Relationships: [
                     {

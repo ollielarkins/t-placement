@@ -25,6 +25,13 @@ function isOutsideSide(side: string): side is keyof typeof THREAD_SIDES {
   return Object.hasOwn(THREAD_SIDES, side);
 }
 
+// Who wrote a message whose writer's account has since been deleted. The message keeps the
+// side it came from, so the reader can still tell which side said what. On the employer's
+// own side it is a former colleague, shown like a colleague: with no side.
+export function deletedAuthorName(side: string | null | undefined): string {
+  return side && isOutsideSide(side) ? `Deleted account, ${THREAD_SIDES[side]}` : "Deleted account";
+}
+
 // Who wrote a message, as an employer reading the thread sees it:
 //   their own message          "Sam Tester (you)"
 //   a colleague                "Robin Colleague"

@@ -121,9 +121,17 @@ describe("who has a concern", () => {
     expect(handledLine(concern!, when)).toBeNull();
   });
 
-  it("copes with an admin whose record cannot be read", () => {
-    const [concern] = assembleConcerns([report({ status: "closed", handled_by: "gone", handled_at: "2026-12-04T10:00:00Z" })], related);
-    expect(handledLine(concern!, when)).toBe("Closed by an admin whose account can no longer be read on [2026-12-04T10:00:00Z].");
+  it("copes with an admin whose account has been deleted", () => {
+    const at = "2026-12-04T10:00:00Z";
+    const [closed, looking] = assembleConcerns(
+      [
+        report({ status: "closed", handled_by: null, handled_at: at }),
+        report({ id: "report-2", status: "investigating", handled_by: "gone", handled_at: at }),
+      ],
+      related,
+    );
+    expect(handledLine(closed!, when)).toBe(`Closed on [${at}], by an admin whose account has since been deleted.`);
+    expect(handledLine(looking!, when)).toBe(`Being looked into since [${at}], by an admin whose account has since been deleted.`);
   });
 });
 
