@@ -37,14 +37,32 @@ const raiseTwelve = async (report) => {
   }
 };
 
-// The columns that must keep no statistics: every column that points at a person, unless
-// each person can only appear in it once, and the ones named here.
+// The columns that must keep no statistics:
+//   * every column that points at a person, unless each person can only appear in it once;
+//   * every column of text, because Postgres compares text for the planner whoever asks, so
+//     a run of "how many come after this word?" questions finds what is stored. The
+//     exceptions are in KEEPS;
+//   * the ones named here.
 const NAMED = [
-  ['students', 'needs_notes'], ['students', 'date_of_birth'], ['students', 'phone'], ['students', 'postcode'],
-  ['students', 'latitude'], ['students', 'longitude'], ['students', 't_level_subject'],
+  ['students', 'date_of_birth'], ['students', 'latitude'], ['students', 'longitude'],
   ['reports', 'placement_id'], ['reports', 'listing_id'],
   ['audit_log', 'actor_id'], ['audit_log', 'record_id'],
+  // Whoever holds an invitation's token can open the invitation.
+  ['invitations', 'token'],
 ];
+// Text that keeps its statistics, because it only ever holds one of a fixed list of words,
+// or a public reference, or ids.
+const KEEPS = new Set([
+  'audit_log.action', 'audit_log.table_name',           // the kind of change and the table's name
+  'colleges.approval_mode', 'employers.size_band',      // one of a fixed list
+  'messages.sender_side', 'placements.paused_by_side',  // one of a fixed list
+  'notifications.kind',                                 // one of a fixed list
+  'routes.slug', 'routes.name',                         // the T Level routes, which anyone may read
+  'colleges.ukprn',                                     // a number from the public register of providers
+  'documents.storage_path',                             // an organisation's id and a random name
+]);
+// The live site's own tables, which these migrations leave alone.
+const NOT_OURS = ['waitlist', 'partner_applications'];
 const guarded = async () => {
   const pointing = await ownerRows(
     `select c.relname as table_name, a.attname as column_name
@@ -58,7 +76,20 @@ const guarded = async () => {
          select 1 from pg_index i
          where i.indrelid = c.oid and i.indisunique and i.indpred is null
            and i.indnkeyatts = 1 and i.indkey[0] = a.attnum)`);
-  return [...pointing.map((r) => [r.table_name, r.column_name]), ...NAMED];
+  const words = await ownerRows(
+    `select c.relname as table_name, a.attname as column_name
+     from pg_class c
+     join pg_namespace n on n.oid = c.relnamespace
+     join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+     where n.nspname = 'public' and c.relkind in ('r', 'p') and c.relname <> all ($1)
+       and a.atttypid in ('text'::regtype, 'varchar'::regtype, 'bpchar'::regtype, 'name'::regtype, 'bytea'::regtype)`,
+    [NOT_OURS]);
+  const all = [
+    ...pointing.map((r) => [r.table_name, r.column_name]),
+    ...words.map((r) => [r.table_name, r.column_name]).filter(([t, c]) => !KEEPS.has(`${t}.${c}`)),
+    ...NAMED,
+  ];
+  return [...new Map(all.map((pair) => [pair.join('.'), pair])).values()];
 };
 const stored = async (table, column) =>
   (await ownerRows("select 1 from pg_stats where schemaname = 'public' and tablename = $1 and attname = $2", [table, column])).length;
@@ -98,6 +129,7 @@ before(async () => {
   const b = await makeVerifiedEmployer('planned-b@example.test', 'Planned B Ltd', id.admin);
   id.a = a.user;
   id.b = b.user;
+  id.orgOfA = a.org;
   id.busy = await makeStudent('busy@planned.example.test', id.college);
   id.quiet = await makeStudent('quiet@planned.example.test', id.college);
   id.listingsOfA = [];
@@ -124,7 +156,14 @@ before(async () => {
   await raiseTwelve({ raised_by: id.nobody, listing_id: id.listingsOfA[0] });
   await raiseTwelve({ raised_by: id.nobody, placement_id: id.placement });
 
-  await analyse('students', 'reports', 'applications', 'notifications', 'placements', 'messages', 'audit_log');
+  // Forty invitations to join A, waiting to be accepted.
+  await ownerRows(
+    `insert into public.invitations (email, organisation_id, user_role, membership_role, invited_by)
+     select 'planned-invited-' || g || '@example.test', $1, 'employer', 'member', $2 from generate_series(1, 40) g`,
+    [id.orgOfA, id.a]);
+
+  await analyse('students', 'reports', 'applications', 'notifications', 'placements', 'messages', 'audit_log',
+    'profiles', 'invitations', 'organisations', 'listings');
 });
 
 test('an estimate says nothing about the students an employer cannot read', async () => {
@@ -198,11 +237,41 @@ test('nor how much reaches somebody else', async () => {
   assert.equal(busy, quiet, `notifications: ${busy} for someone with many, ${quiet} for someone with none`);
 });
 
-test('every column that points at a person, and each sensitive one, keeps no statistics', async () => {
+test('an estimate does not spell out names, or what people have written', async () => {
+  // Asked by an account with no role, which reads its own profile and nobody else's concerns.
+  assert.equal(await readable(id.nobody, 'profiles', "full_name like 'Planned Student%'"), 0);
+  assert.equal(await readable(id.nobody, 'reports', 'raised_by <> $1', [id.nobody]), 0);
+
+  // "How many come at or after this word?", for a word before the stored ones and a word
+  // after them all. A difference between the two answers, asked again with longer words,
+  // is enough to find what is stored: outright for a value several rows share, and more
+  // and more closely for the rest.
+  const questions = [
+    ['profiles', 'full_name', 'Planned Student', 'Zzz'],
+    ['reports', 'body', 'Concern', 'Zzz'],
+    ['organisations', 'name', 'Planned', 'Zzz'],
+    ['listings', 'title', 'Placement', 'Zzz'],
+  ];
+  for (const [table, column, early, late] of questions) {
+    const some = await planned(id.nobody, table, `${column} >= $1`, [early]);
+    const none = await planned(id.nobody, table, `${column} >= $1`, [late]);
+    assert.equal(some, none, `${table}.${column}: the estimate is ${some} at or after "${early}" and ${none} at or after "${late}"`);
+  }
+});
+
+test('nor the token that opens an invitation', async () => {
+  assert.equal(await readable(id.nobody, 'invitations', 'true'), 0);
+  const all = await planned(id.nobody, 'invitations', "token >= '00000000-0000-0000-0000-000000000000'");
+  const none = await planned(id.nobody, 'invitations', "token >= 'ffffffff-ffff-ffff-ffff-ffffffffffff'");
+  assert.equal(all, none, `the estimate is ${all} for every token and ${none} for none of them`);
+});
+
+test('every column that points at a person, every column of words and each sensitive one keeps no statistics', async () => {
   await ownerRows('analyze');
   for (const [table, column] of await guarded()) {
     assert.equal(await target(table, column), 0,
-      `public.${table}.${column} keeps statistics: call private.keep_no_statistics('public.${table}', '${column}') in the migration that adds it`);
+      `public.${table}.${column} keeps statistics: call private.keep_no_statistics('public.${table}', '${column}') in the migration that adds it` +
+        ' (or, for text that only ever holds one of a fixed list of words, add it to KEEPS in this test)');
     assert.equal(await stored(table, column), 0, `statistics are stored for public.${table}.${column}`);
   }
 });
