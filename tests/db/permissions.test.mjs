@@ -164,14 +164,15 @@ test('the tables kept for one side can be read and nothing else', async () => {
     `select g.table_name || ' ' || lower(g.privilege_type) || ' ' || g.grantee as grant
      from information_schema.table_privileges g
      where g.table_schema = 'public' and g.grantee in ('anon', 'authenticated')
-       and g.table_name in ('organisation_status_notes', 'placement_decisions')
+       and g.table_name in ('organisation_status_notes', 'placement_decisions', 'listing_pauses')
      union
      select c.table_name || '.' || c.column_name || ' ' || lower(c.privilege_type) || ' ' || c.grantee
      from information_schema.column_privileges c
      where c.table_schema = 'public' and c.grantee in ('anon', 'authenticated')
-       and c.table_name in ('organisation_status_notes', 'placement_decisions') and c.privilege_type <> 'SELECT'
+       and c.table_name in ('organisation_status_notes', 'placement_decisions', 'listing_pauses') and c.privilege_type <> 'SELECT'
      order by 1`);
   assert.deepEqual(grants.map((g) => g.grant), [
+    'listing_pauses select authenticated',
     'organisation_status_notes select authenticated', 'placement_decisions select authenticated',
   ]);
 });

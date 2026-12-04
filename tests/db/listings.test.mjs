@@ -189,7 +189,7 @@ test('only the employer\'s own members change its listings', async () => {
   assert.equal(await count(id.colleague, 'delete from public.listings where id = $1', [draft]), 1);
 });
 
-test('T-Placement admins can pause or close any listing, but not publish one', async () => {
+test('T-Placement admins can pause or close any listing, but publish only one they paused', async () => {
   const { user, org } = await freshEmployer();
   const colleague = await joinOrganisation('listings-admin-colleague@example.test', org, 'member');
   const draft = await makeListing(user, org);
@@ -200,7 +200,7 @@ test('T-Placement admins can pause or close any listing, but not publish one', a
   await assert.rejects(setListingStatus(id.admin, draft, 'closed'), refused('P0001', /^A listing cannot go from draft to closed\.$/));
   await setListingStatus(id.admin, live, 'paused');
   assert.equal(await listingStatus(live), 'paused');
-  await assert.rejects(setListingStatus(id.admin, live, 'live'), cannotPublish);
+  // Making it live again is T-Placement's to do, not the employer's (listing-pause.test.mjs).
   await setListingStatus(id.admin, live, 'closed');
   assert.equal(await listingStatus(live), 'closed');
   const second = await makeLiveListing(user, org);
