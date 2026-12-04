@@ -200,8 +200,17 @@ test("the security policy is enforced, not just sent", async ({ page }) => {
 });
 
 test("the font and styles really load", async ({ page }) => {
+  // Everything the page asks for that does not arrive, with the browser's reason.
   const failed: string[] = [];
-  page.on("requestfailed", (request) => failed.push(request.url()));
+  page.on("requestfailed", (request) => {
+    const reason = request.failure()?.errorText ?? "failed";
+    // Next.js fetches the pages behind the links in the background. On some machines
+    // (GitHub's among them) the browser reports some of those fetches as cancelled a few
+    // milliseconds after a good answer has arrived, and the page carries on as normal.
+    // A cancelled background fetch is not a font or a style that failed to load.
+    if (request.resourceType() === "fetch" && reason === "net::ERR_ABORTED") return;
+    failed.push(`${reason} ${request.url()}`);
+  });
   page.on("response", (response) => {
     if (response.status() >= 400) failed.push(`${response.status()} ${response.url()}`);
   });
