@@ -44,6 +44,9 @@ import {
 
 const CHECKS = "/employer/organisation/verification";
 
+// The warning at the top of every page for a verified employer without insurance in date.
+const NO_INSURANCE = "We do not have a checked insurance certificate for your organisation that is in date.";
+
 const STEPS = {
   number: "A Companies House or registered charity number",
   lead: "A safeguarding lead",
@@ -494,6 +497,7 @@ test("insurance that is about to run out, or has, is flagged at the top with wha
   // Ten days to go.
   await expect(page.getByText(`Your employer's liability insurance runs out on ${inWords(soon)}`)).toBeVisible();
   await expect(page.getByRole("main")).toContainText("Upload your new certificate before then.");
+  await expect(page.getByText(NO_INSURANCE)).toHaveCount(0);
 
   // The date passes.
   const yesterday = daysFromToday(-1);
@@ -504,6 +508,10 @@ test("insurance that is about to run out, or has, is flagged at the top with wha
   await expect(insurance.getByText("To do", { exact: true })).toBeVisible();
   await expect(insurance.getByRole("row").filter({ hasText: "insurance-certificate.pdf" })).toContainText(`Expired on ${inWords(yesterday)}`);
   await expect(insurance).toContainText("The insurance we have for you has run out, so we need your new certificate.");
+  // Every page says what that stops, at the top.
+  await page.goto("/employer");
+  await expect(page.getByText(NO_INSURANCE)).toBeVisible();
+  await page.goto(CHECKS);
 
   // A member is told to ask an admin; they have nothing to press.
   const memberPage = await signedInAs(browser, member);
@@ -522,6 +530,15 @@ test("insurance that is about to run out, or has, is flagged at the top with wha
   await expect(page).toHaveURL(`${CHECKS}?notice=insurance-uploaded`);
   await expect(page.getByRole("main")).toContainText(`You uploaded a new certificate on ${inWords(todayInUk())}. It is waiting to be checked.`);
   await expect(insurance.getByText("Waiting for us to check", { exact: true })).toBeVisible();
+  await expect(page.getByText(NO_INSURANCE)).toBeVisible();
+
+  // Once we have checked it, the warning at the top goes.
+  const [renewed] = (await documentsOf(employer.organisationId)).filter(
+    (document) => document.kind === "insurance" && document.checked_at === null,
+  );
+  await checkDocument(tpAdmin, String(renewed?.id));
+  await page.reload();
+  await expect(page.getByText(NO_INSURANCE)).toHaveCount(0);
 });
 
 test("a new name before we have verified an organisation means its documents are checked again", async ({ page }) => {

@@ -1,8 +1,9 @@
 import "server-only";
 import { getClient } from "@/lib/auth/session";
-import { rowOf, rowsOf } from "@/lib/errors";
+import { DataError, rowOf, rowsOf } from "@/lib/errors";
 import type { DocumentSummary } from "./checklist";
 import { cleanFileName, extensionOfPath } from "./files";
+import { databaseToday } from "@/lib/listings/publish";
 import { statusNoteOf } from "@/lib/organisations/notes";
 
 // Reading an organisation's checks and documents. Row-level security returns them to the
@@ -65,4 +66,20 @@ export async function getVerification(organisationId: string) {
   if (!row) return null;
   const { status_notes, ...organisation } = row;
   return { ...organisation, status_note: statusNoteOf({ status_notes }) };
+}
+
+// Whether the organisation has insurance we have checked and that has not run out, as the
+// database judges it (private.employer_is_active): without it a verified employer cannot
+// make offers, start placements, confirm hours or put a listing live.
+export async function hasInsuranceInDate(organisationId: string): Promise<boolean> {
+  const supabase = await getClient();
+  const { count, error } = await supabase
+    .from("documents")
+    .select("id", { count: "exact", head: true })
+    .eq("organisation_id", organisationId)
+    .eq("kind", "insurance")
+    .not("checked_at", "is", null)
+    .gte("expires_on", databaseToday());
+  if (error) throw new DataError("Checking the organisation's insurance", error);
+  return (count ?? 0) > 0;
 }
