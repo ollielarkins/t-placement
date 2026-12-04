@@ -5,7 +5,7 @@ import { Notice } from "@/components/ui/display";
 // put other words on the page.
 //
 // The messages below belong to pages every account uses. A section of the site passes its
-// own list as `messages` (see src/lib/notices.ts for how to write one).
+// own list as `messages` (src/lib/admin/notices.ts is one).
 const COMMON_MESSAGES: Record<string, string> = {
   "signed-out": "You have signed out.",
   "password-saved": "Your password has been saved.",
