@@ -208,7 +208,10 @@ test('a student applies; the employer and their college see it, others do not', 
 
 test('employers move applications on, with reasons for rejections', async () => {
   await assert.rejects(rpc(id.employerUser, 'set_application_status', { p_application_id: id.application, p_status: 'rejected' }), /reason/);
-  await assert.rejects(rpc(id.unverifiedUser, 'set_application_status', { p_application_id: id.application, p_status: 'offered' }), /Only the employer/);
+  // Another employer cannot see the application, so it is told there is no such application.
+  await assert.rejects(rpc(id.unverifiedUser, 'set_application_status', { p_application_id: id.application, p_status: 'offered' }), /Application not found/);
+  // The student can see it, and is told this step is the employer's.
+  await assert.rejects(rpc(id.studentA, 'set_application_status', { p_application_id: id.application, p_status: 'offered' }), /Only the employer/);
   await assert.rejects(rpc(id.employerUser, 'set_application_status', { p_application_id: id.application, p_status: 'accepted' }), /cannot go/);
   await rpc(id.employerUser, 'set_application_status', { p_application_id: id.application, p_status: 'shortlisted' });
   await rpc(id.employerUser, 'set_application_status', { p_application_id: id.application, p_status: 'offered' });
@@ -235,7 +238,9 @@ test('accepting an offer creates a placement that waits for the college', async 
 
 test('only the student\'s own college can approve, and nothing starts before it does', async () => {
   await assert.rejects(rpc(id.employerUser, 'set_placement_status', { p_placement_id: id.placement, p_status: 'in_progress' }), /cannot move/);
-  await assert.rejects(rpc(id.staffY, 'decide_placement', { p_placement_id: id.placement, p_approve: true }), /college/);
+  // Another college cannot see the placement at all. The employer can, but the decision is the college's.
+  await assert.rejects(rpc(id.staffY, 'decide_placement', { p_placement_id: id.placement, p_approve: true }), /Placement not found/);
+  await assert.rejects(rpc(id.employerUser, 'decide_placement', { p_placement_id: id.placement, p_approve: true }), /college/);
   await assert.rejects(rpc(id.staffX, 'decide_placement', { p_placement_id: id.placement, p_approve: false }), /reason/);
   await rpc(id.staffX, 'decide_placement', { p_placement_id: id.placement, p_approve: true });
   await rpc(id.employerUser, 'set_placement_status', { p_placement_id: id.placement, p_status: 'in_progress' });
