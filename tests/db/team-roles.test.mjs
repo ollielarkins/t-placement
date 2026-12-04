@@ -52,9 +52,11 @@ test('an organisation admin changes a colleague\'s role', async () => {
 
 test('nobody else can change roles, and nobody can change their own', async () => {
   const { org, boss, others: [colleague] } = await makeTeam('member');
+  // T-Placement admins can, so that an organisation left with no admin can be given one of
+  // its members (way-out.test.mjs).
   for (const [who, user] of Object.entries({
     'a plain member': colleague, 'another employer': id.otherEmployer, 'college staff': id.staff,
-    'a student': id.student, 'a T-Placement admin': id.admin,
+    'a student': id.student,
   })) {
     await assert.rejects(setRole(user, org, colleague, 'admin'), refused('42501', /^Only organisation admins can change roles\.$/), who);
   }
@@ -90,11 +92,21 @@ test('two admins demoting each other at the same moment: one change is refused',
 });
 
 test('two admins removing each other at the same moment: one removal is refused', async () => {
-  const { boss, others: [deputy] } = await makeTeam('admin');
-  const second = await overlap(remove(boss, deputy), remove(deputy, boss));
+  // With someone else still in the organisation, the second removal would leave it without an admin.
+  const team = await makeTeam('admin', 'member');
+  const [deputy] = team.others;
+  const second = await overlap(remove(team.boss, deputy), remove(deputy, team.boss));
   assert.equal(second.error?.code, 'P0001');
   assert.match(second.error.message, /^An organisation needs at least one admin\.$/);
-  assert.deepEqual(await rolesOf(boss, deputy), ['admin', undefined]);
+  assert.deepEqual(await rolesOf(team.boss, deputy), ['admin', undefined]);
+
+  // With nobody else, the organisation would not be left without an admin for anyone: the
+  // second removal is refused because the person making it was removed a moment before.
+  const { boss, others: [other] } = await makeTeam('admin');
+  const late = await overlap(remove(boss, other), remove(other, boss));
+  assert.equal(late.error?.code, '42501');
+  assert.match(late.error.message, /^Only organisation admins can remove members\.$/);
+  assert.deepEqual(await rolesOf(boss, other), ['admin', undefined]);
 });
 
 test('one admin removes another while being demoted by them: the organisation keeps an admin', async () => {
