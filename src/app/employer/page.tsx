@@ -26,13 +26,16 @@ export const metadata: Metadata = { title: "Dashboard" };
 export default async function EmployerDashboard({ searchParams }: PageProps<"/employer">) {
   const [{ organisation, profile, isOrganisationAdmin }, { notice }] = await Promise.all([requireEmployer(), searchParams]);
   const firstName = (profile.preferred_name || profile.full_name || "").split(" ")[0];
-  const { counts, ...progress } = await getDashboard(organisation.id, { canInvite: isOrganisationAdmin });
+  const { counts, ...progress } = await getDashboard(organisation.id, {
+    canInvite: isOrganisationAdmin,
+    status: organisation.status,
+  });
 
   const verified = organisation.status === "verified";
   // A new organisation is told about its checks as the first of its first steps. Any other
   // organisation that is not verified is told on its own.
   const steps = firstSteps({ ...progress, status: organisation.status, canInvite: isOrganisationAdmin });
-  const unverified = steps ? null : notVerified(organisation.status);
+  const unverified = steps ? null : notVerified(organisation.status, progress.checksSent);
   const waiting = waitingForYou(counts);
 
   const tile = (key: CountKey, loud: boolean) => (

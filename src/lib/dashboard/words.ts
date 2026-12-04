@@ -80,13 +80,26 @@ const CHECKS: Route = "/employer/organisation/verification";
 
 export type NotVerified = { title: string; meaning: string; link: { href: Route; label: string } };
 
+// What we say once an organisation that is waiting has given us everything: the same words
+// as its checks page.
+const WITH_US = "You have given us everything we need. There is nothing more for you to do: we will check it and send you a notification.";
+const SEE_CHECKS = "See your checks and documents";
+
 // What it means for an employer not to be verified, and where to go about it. Nothing for
-// a verified organisation.
-export function notVerified(status: VerificationStatus): NotVerified | null {
+// a verified organisation. `checksSent` is whether everything we ask for has been given,
+// which only matters while the organisation is waiting.
+export function notVerified(status: VerificationStatus, checksSent = false): NotVerified | null {
   switch (status) {
     case "verified":
       return null;
     case "pending":
+      if (checksSent) {
+        return {
+          title: "We are checking your organisation",
+          meaning: `${WITH_US} Until your organisation is verified, students cannot see your listings and you cannot publish one. You can still write listings and save them as drafts.`,
+          link: { href: CHECKS, label: SEE_CHECKS },
+        };
+      }
       return {
         title: "Finish your organisation's checks",
         meaning:
@@ -103,7 +116,7 @@ export function notVerified(status: VerificationStatus): NotVerified | null {
       return {
         title: "Your organisation is suspended",
         meaning: "Your listings are hidden from students, and you cannot publish one while your organisation is suspended.",
-        link: { href: CHECKS, label: "See your checks and documents" },
+        link: { href: CHECKS, label: SEE_CHECKS },
       };
   }
 }
@@ -116,6 +129,9 @@ export type Progress = {
   status: VerificationStatus;
   // Whether T-Placement has ever verified the organisation.
   everVerified: boolean;
+  // Whether the organisation has given everything its checks ask for, so that nothing more
+  // is needed from it. Only read while it is waiting to be verified.
+  checksSent: boolean;
   // Listings in any status, drafts included.
   listings: number;
   // People in the organisation, the reader included.
@@ -152,7 +168,8 @@ export function firstSteps(progress: Progress): Step[] | null {
   if (!isNew(progress)) return null;
   const { status } = progress;
   const verified = status === "verified";
-  const unverified = notVerified(status);
+  const unverified = notVerified(status, progress.checksSent);
+  const withUs = status === "pending" && progress.checksSent;
 
   const checks: Step = unverified
     ? {
@@ -162,7 +179,9 @@ export function firstSteps(progress: Progress): Step[] | null {
         text:
           status === "rejected"
             ? "We could not verify your organisation. Students cannot see your listings until it is verified."
-            : "We check every employer before students can see their listings.",
+            : withUs
+              ? WITH_US
+              : "We check every employer before students can see their listings.",
         link: unverified.link,
       }
     : { key: "checks", title: "Finish your organisation's checks", state: DONE, text: "Your organisation is verified." };

@@ -77,6 +77,21 @@ describe("an organisation that is not verified", () => {
     });
   });
 
+  it("is told we are checking, and that nothing more is needed, once it has given us everything", () => {
+    expect(notVerified("pending", true)).toEqual({
+      title: "We are checking your organisation",
+      meaning:
+        "You have given us everything we need. There is nothing more for you to do: we will check it and send you a notification. Until your organisation is verified, students cannot see your listings and you cannot publish one. You can still write listings and save them as drafts.",
+      link: { href: "/employer/organisation/verification", label: "See your checks and documents" },
+    });
+  });
+
+  it("is told the same whatever it has given us once it is not waiting any more", () => {
+    expect(notVerified("verified", true)).toBeNull();
+    expect(notVerified("rejected", true)).toEqual(notVerified("rejected"));
+    expect(notVerified("suspended", true)).toEqual(notVerified("suspended"));
+  });
+
   it("is told what it means when we could not verify it, or have suspended it", () => {
     expect(notVerified("rejected")).toMatchObject({
       title: "We could not verify your organisation",
@@ -91,7 +106,15 @@ describe("an organisation that is not verified", () => {
 });
 
 describe("a new organisation", () => {
-  const justSignedUp: Progress = { status: "pending", everVerified: false, listings: 0, members: 1, invitations: 0, canInvite: true };
+  const justSignedUp: Progress = {
+    status: "pending",
+    everVerified: false,
+    checksSent: false,
+    listings: 0,
+    members: 1,
+    invitations: 0,
+    canInvite: true,
+  };
 
   it("is new until it has been verified and has made a listing", () => {
     expect(isNew({ status: "pending", everVerified: false, listings: 0 })).toBe(true);
@@ -159,6 +182,17 @@ describe("a new organisation", () => {
 
   it("has no first steps left once it is verified and has a listing", () => {
     expect(firstSteps({ ...justSignedUp, status: "verified", everVerified: true, listings: 1 })).toBeNull();
+  });
+
+  it("is told there is nothing more to do once it has given us everything, and is still waiting", () => {
+    const [checks] = firstSteps({ ...justSignedUp, checksSent: true }) ?? [];
+    expect(checks).toEqual({
+      key: "checks",
+      title: "Finish your organisation's checks",
+      state: { label: "Waiting to be verified", tone: "warning" },
+      text: "You have given us everything we need. There is nothing more for you to do: we will check it and send you a notification.",
+      link: { href: "/employer/organisation/verification", label: "See your checks and documents" },
+    });
   });
 
   it("is told plainly when we could not verify it", () => {

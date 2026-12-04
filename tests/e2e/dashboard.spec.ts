@@ -1,12 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createEmployer, signIn } from "./support/people";
 import { cardCalled, expectSentToSignIn, inviteColleague, sharedAdmin, verifiedEmployer } from "./support/pipeline";
+import { documentsOf, setInsuranceExpiry } from "./support/trust";
 import {
   addColleague,
   applyTo,
   createCollege,
   createListing,
   createStudent,
+  daysFromToday,
   logHours,
   placeStudent,
   publishListing,
@@ -19,6 +21,14 @@ import {
 // The dashboard: what needs the employer now.
 
 const CHECKS = "/employer/organisation/verification";
+
+// Every heading the dashboard can put on its card about an organisation that is not verified.
+const NOT_VERIFIED_TITLES = [
+  "Finish your organisation's checks",
+  "We are checking your organisation",
+  "We could not verify your organisation",
+  "Your organisation is suspended",
+];
 
 // The five numbers, as the links they are: the number, then what it counts.
 const numbers = (page: Page) => ({
@@ -227,7 +237,7 @@ test("an established organisation that is not verified is told what that means",
   const main = page.getByRole("main");
   await expect(standing.nth(1)).toHaveText(/^1\s*live listing\s*Listings you have published\.$/);
   await expect(page.getByText("First steps")).toHaveCount(0);
-  for (const title of ["Finish your organisation's checks", "We could not verify your organisation", "Your organisation is suspended"]) {
+  for (const title of NOT_VERIFIED_TITLES) {
     await expect(main.getByRole("heading", { name: title })).toHaveCount(0);
   }
 
@@ -245,15 +255,30 @@ test("an established organisation that is not verified is told what that means",
   );
   await expect(cardCalled(page, /^Your organisation$/)).toContainText("Suspended");
 
-  // Waiting to be checked again.
+  // Waiting to be checked again. We already have everything, so nothing is asked of it.
   await setOrganisationStatus(admin, employer.organisationId, "pending");
   await page.reload();
+  const withUs = cardCalled(page, "We are checking your organisation");
+  await expect(withUs).toContainText(
+    "You have given us everything we need. There is nothing more for you to do: we will check it and send you a notification. Until your organisation is verified, students cannot see your listings and you cannot publish one. You can still write listings and save them as drafts.",
+  );
+  await expect(withUs.getByRole("link", { name: "See your checks and documents" })).toHaveAttribute("href", CHECKS);
+  await expect(main.getByRole("heading", { name: "Finish your organisation's checks" })).toHaveCount(0);
+  await expect(page.getByText("First steps")).toHaveCount(0);
+
+  // Its insurance runs out while it waits. Now there is something for it to do.
+  const insurance = (await documentsOf(employer.organisationId)).find((document) => document.kind === "insurance");
+  await setInsuranceExpiry(insurance?.id ?? "", daysFromToday(-1));
+  await page.reload();
+  await expect(main.getByRole("heading", { name: "We are checking your organisation" })).toHaveCount(0);
   const pending = cardCalled(page, "Finish your organisation's checks");
   await expect(pending).toContainText(
     "We check every employer before students can see their listings. Until your organisation is verified, students cannot see your listings and you cannot publish one. You can still write listings and save them as drafts.",
   );
   await expect(pending.getByRole("link", { name: "See what we need from you" })).toHaveAttribute("href", CHECKS);
   await expect(page.getByText("First steps")).toHaveCount(0);
+  // The insurance is put back in date, so that the organisation can be verified again below.
+  await setInsuranceExpiry(insurance?.id ?? "", daysFromToday(300));
 
   // Not verified.
   await setOrganisationStatus(admin, employer.organisationId, "rejected", "The company number does not match.");
@@ -266,7 +291,7 @@ test("an established organisation that is not verified is told what that means",
   // Verified again: nothing more to say.
   await setOrganisationStatus(admin, employer.organisationId, "verified");
   await page.goto("/employer");
-  for (const title of ["Finish your organisation's checks", "We could not verify your organisation", "Your organisation is suspended"]) {
+  for (const title of NOT_VERIFIED_TITLES) {
     await expect(main.getByRole("heading", { name: title })).toHaveCount(0);
   }
   await expect(cardCalled(page, /^Your organisation$/)).toContainText("Verified");
