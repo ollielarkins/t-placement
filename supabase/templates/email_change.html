@@ -1,0 +1,5 @@
+<h2>Confirm your new email address</h2>
+<p>We had a request to change the email address on your T-Placement account from {{ .Email }} to {{ .NewEmail }}.</p>
+<p><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email_change">Confirm the change</a></p>
+<p>We sent this email to {{ .SendingTo }}. The change only happens once the link in the email to each address has been used. Each link works once and expires after 1 hour.</p>
+<p>If you did not ask for this, do not use the link. Change your password instead.</p>

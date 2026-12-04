@@ -5,6 +5,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
+import { makeVerifiable, makeListing, setListingStatus, setOrganisationStatus } from './helpers.mjs';
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 2 });
 after(() => pool.end());
@@ -48,7 +49,7 @@ const rpc = async (userId, fn, args = {}) => {
 async function createUser(email, fullName) {
   return asOwner(async (q) => {
     const { rows: [u] } = await q(
-      'insert into auth.users (email, raw_user_meta_data) values ($1, $2) returning id',
+      'insert into auth.users (email, raw_user_meta_data, email_confirmed_at) values ($1, $2, now()) returning id',
       [email, { full_name: fullName }],
     );
     return u.id;
@@ -153,27 +154,22 @@ test('employers sign up, but cannot publish until verified', async () => {
   const adminNotes = await rows(id.admin, "select * from public.notifications where kind = 'employer_signed_up'");
   assert.equal(adminNotes.length, 2);
 
-  const listing = {
-    title: 'Electrical engineering placement',
-    description: 'Work alongside our maintenance engineers on panel wiring, testing and fault finding across the site.',
-    route_id: 9, postcode: 'MK42 9AA', region: 'east_of_england', places: 1, hours_total: 315,
-    start_date: daysFromToday(-30), end_date: daysFromToday(90), closing_date: daysFromToday(14),
-  };
-  const insertListing = (user, employer, status) => rows(user,
-    `insert into public.listings (employer_id, title, description, route_id, postcode, region, places, hours_total,
-       start_date, end_date, closing_date, status)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning id`,
-    [employer, listing.title, listing.description, listing.route_id, listing.postcode, listing.region, listing.places,
-      listing.hours_total, listing.start_date, listing.end_date, listing.closing_date, status]);
+  // New listings are always drafts now, and status is changed with set_listing_status
+  // rather than written to the table.
+  await assert.rejects(makeListing(id.employerUser, id.employer, { status: 'live' }), /permission denied/);
+  await assert.rejects(makeListing(id.employerUser, id.unverified), /row-level security/);
 
-  await assert.rejects(insertListing(id.employerUser, id.employer, 'live'), /verified/);
-  await assert.rejects(insertListing(id.employerUser, id.unverified, 'draft'), /row-level security/);
+  id.listing = await makeListing(id.employerUser, id.employer);
+  id.hiddenListing = await makeListing(id.unverifiedUser, id.unverified);
+  await assert.rejects(rows(id.employerUser, "update public.listings set status = 'live' where id = $1", [id.listing]), /permission denied/);
+  await assert.rejects(setListingStatus(id.employerUser, id.listing, 'live'), /verified/);
 
-  id.listing = (await insertListing(id.employerUser, id.employer, 'draft'))[0].id;
-  id.hiddenListing = (await insertListing(id.unverifiedUser, id.unverified, 'draft'))[0].id;
-
-  await rpc(id.admin, 'admin_set_organisation_status', { p_organisation_id: id.employer, p_status: 'verified' });
-  await rows(id.employerUser, "update public.listings set status = 'live' where id = $1", [id.listing]);
+  // Verifying an employer now needs a safeguarding lead and checked documents first.
+  const verify = () => setOrganisationStatus(id.admin, id.employer, 'verified');
+  await assert.rejects(verify(), /cannot be verified yet/);
+  await makeVerifiable(id.employerUser, id.employer, id.admin);
+  await verify();
+  await setListingStatus(id.employerUser, id.listing, 'live');
 
   const [published] = await rows(id.employerUser, 'select status, published_at from public.listings where id = $1', [id.listing]);
   assert.equal(published.status, 'live');
@@ -212,7 +208,10 @@ test('a student applies; the employer and their college see it, others do not', 
 
 test('employers move applications on, with reasons for rejections', async () => {
   await assert.rejects(rpc(id.employerUser, 'set_application_status', { p_application_id: id.application, p_status: 'rejected' }), /reason/);
-  await assert.rejects(rpc(id.unverifiedUser, 'set_application_status', { p_application_id: id.application, p_status: 'offered' }), /Only the employer/);
+  // Another employer cannot see the application, so it is told there is no such application.
+  await assert.rejects(rpc(id.unverifiedUser, 'set_application_status', { p_application_id: id.application, p_status: 'offered' }), /Application not found/);
+  // The student can see it, and is told this step is the employer's.
+  await assert.rejects(rpc(id.studentA, 'set_application_status', { p_application_id: id.application, p_status: 'offered' }), /Only the employer/);
   await assert.rejects(rpc(id.employerUser, 'set_application_status', { p_application_id: id.application, p_status: 'accepted' }), /cannot go/);
   await rpc(id.employerUser, 'set_application_status', { p_application_id: id.application, p_status: 'shortlisted' });
   await rpc(id.employerUser, 'set_application_status', { p_application_id: id.application, p_status: 'offered' });
@@ -239,7 +238,9 @@ test('accepting an offer creates a placement that waits for the college', async 
 
 test('only the student\'s own college can approve, and nothing starts before it does', async () => {
   await assert.rejects(rpc(id.employerUser, 'set_placement_status', { p_placement_id: id.placement, p_status: 'in_progress' }), /cannot move/);
-  await assert.rejects(rpc(id.staffY, 'decide_placement', { p_placement_id: id.placement, p_approve: true }), /college/);
+  // Another college cannot see the placement at all. The employer can, but the decision is the college's.
+  await assert.rejects(rpc(id.staffY, 'decide_placement', { p_placement_id: id.placement, p_approve: true }), /Placement not found/);
+  await assert.rejects(rpc(id.employerUser, 'decide_placement', { p_placement_id: id.placement, p_approve: true }), /college/);
   await assert.rejects(rpc(id.staffX, 'decide_placement', { p_placement_id: id.placement, p_approve: false }), /reason/);
   await rpc(id.staffX, 'decide_placement', { p_placement_id: id.placement, p_approve: true });
   await rpc(id.employerUser, 'set_placement_status', { p_placement_id: id.placement, p_status: 'in_progress' });
@@ -248,12 +249,14 @@ test('only the student\'s own college can approve, and nothing starts before it 
 });
 
 test('hours: the student logs, the employer confirms, completion needs the full target', async () => {
+  // Hours count from the day the college approved the placement: here, some weeks ago.
+  await asOwner((q) => q("update public.placements set college_decided_at = now() - interval '40 days' where id = $1", [id.placement]));
   await assert.rejects(rpc(id.studentA, 'log_hours', { p_placement_id: id.placement, p_work_date: daysFromToday(1), p_hours: 7 }), /future/);
   const log = await rpc(id.studentA, 'log_hours', { p_placement_id: id.placement, p_work_date: daysFromToday(-1), p_hours: 7.5 });
 
   await assert.rejects(rpc(id.studentA, 'review_hours', { p_hours_log_id: log, p_confirm: true }), /Only the employer/);
   await assert.rejects(rpc(id.employerUser, 'review_hours', { p_hours_log_id: log, p_confirm: false }), /checking/);
-  await rpc(id.employerUser, 'review_hours', { p_hours_log_id: log, p_confirm: true });
+  await rpc(id.employerUser, 'review_hours', { p_hours_log_id: log, p_confirm: true, p_expected_hours: 7.5 });
   await assert.rejects(rpc(id.studentA, 'log_hours', { p_placement_id: id.placement, p_work_date: daysFromToday(-1), p_hours: 8 }), /already confirmed/);
 
   await assert.rejects(rpc(id.employerUser, 'set_placement_status', { p_placement_id: id.placement, p_status: 'complete' }), /7\.50 of 315/);
@@ -278,8 +281,9 @@ test('self-found placements go through the same approval, and the college confir
 
   await rpc(id.staffX, 'decide_placement', { p_placement_id: id.selfFound, p_approve: true });
   await rpc(id.staffX, 'set_placement_status', { p_placement_id: id.selfFound, p_status: 'in_progress' });
+  await asOwner((q) => q("update public.placements set college_decided_at = now() - interval '5 days' where id = $1", [id.selfFound]));
   const log = await rpc(id.studentB, 'log_hours', { p_placement_id: id.selfFound, p_work_date: daysFromToday(-2), p_hours: 6 });
-  await rpc(id.staffX, 'review_hours', { p_hours_log_id: log, p_confirm: true });
+  await rpc(id.staffX, 'review_hours', { p_hours_log_id: log, p_confirm: true, p_expected_hours: 6 });
   await assert.rejects(
     rpc(id.studentB, 'log_self_found_placement', {
       p_role_title: 'Second job', p_start_date: daysFromToday(0), p_end_date: daysFromToday(5),
@@ -337,18 +341,22 @@ test('DfE sees national figures only, with small numbers hidden', async () => {
 });
 
 test('every change is in the audit log, which only admins can read', async () => {
-  const [{ n }] = await rows(id.admin, "select count(*)::int as n from public.audit_log where table_name = 'placements'");
+  const [{ n }] = await rows(id.admin, "select count(*)::int as n from public.audit_entries('placements')");
   assert.ok(n >= 5);
-  assert.equal((await rows(id.staffX, 'select * from public.audit_log')).length, 0);
-  const tokens = await rows(id.admin, "select count(*)::int as n from public.audit_log where new_row ? 'token'");
+  assert.equal((await rows(id.staffX, 'select * from public.audit_entries()')).length, 0);
+  const tokens = await rows(id.admin, "select count(*)::int as n from public.audit_entries() where new_row ? 'token'");
   assert.equal(tokens[0].n, 0);
 });
 
 test('suspending an employer takes its listings down', async () => {
-  await rows(id.employerUser, "update public.listings set status = 'live', places = 2 where id = $1", [id.listing]);
+  // The first listing closed when its only place was filled, and closed is final now, so
+  // the employer publishes a second listing.
+  await assert.rejects(setListingStatus(id.employerUser, id.listing, 'live'), /cannot go from closed to live/);
+  const second = await makeListing(id.employerUser, id.employer, { places: 2 });
+  await setListingStatus(id.employerUser, second, 'live');
   assert.equal((await rows(id.studentC, 'select id from public.listings')).length, 1);
   await assert.rejects(rpc(id.admin, 'admin_set_organisation_status', { p_organisation_id: id.employer, p_status: 'suspended' }), /reason/);
   await rpc(id.admin, 'admin_set_organisation_status', { p_organisation_id: id.employer, p_status: 'suspended', p_note: 'Insurance lapsed' });
   assert.equal((await rows(id.studentC, 'select id from public.listings')).length, 0);
-  await assert.rejects(rows(id.employerUser, "update public.listings set status = 'live' where id = $1", [id.listing]), /verified/);
+  await assert.rejects(setListingStatus(id.employerUser, second, 'live'), /verified/);
 });

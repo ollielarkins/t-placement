@@ -1,0 +1,10 @@
+# Read by Cloudflare for files it serves straight from the assets folder (public/ and
+# /_next/static). Pages and API responses get their headers from src/proxy.ts instead.
+/_next/static/*
+  Cache-Control: public,max-age=31536000,immutable
+
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=63072000; includeSubDomains
