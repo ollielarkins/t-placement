@@ -202,7 +202,11 @@ export async function setOrganisationStatus(
       "Could not read the employer",
       client.from("organisations").select("updated_at, employer:employers(updated_at)").eq("id", organisationId).single(),
     );
-    const { updated_at: organisationVersion, employer } = seen as { updated_at: string; employer: { updated_at: string } | null };
+    // One employer row to one organisation, so PostgREST gives an object, not a list.
+    const { updated_at: organisationVersion, employer } = seen as unknown as {
+      updated_at: string;
+      employer: { updated_at: string } | null;
+    };
     await done(
       "Could not mark the organisation verified",
       client.rpc("admin_verify_employer", {

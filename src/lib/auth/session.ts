@@ -7,6 +7,7 @@ import { DataError, rowOf, rowsOf } from "@/lib/errors";
 import type { Database } from "@/lib/supabase/database.types";
 import { isSignedOutSession, SIGNED_OUT_COOKIE } from "@/lib/supabase/cookies";
 import { createClient } from "@/lib/supabase/server";
+import { statusNoteOf } from "@/lib/organisations/notes";
 
 // Who is asking, and what they belong to. Every page and every Server Action starts with
 // one of the require… functions below. The database checks again on every query
@@ -65,7 +66,7 @@ export const getMembership = cache(async (): Promise<{ role: MembershipRole; org
   const rows = rowsOf(
     await supabase
       .from("memberships")
-      .select("role, organisation:organisations(id, name, type, status, status_note)")
+      .select("role, organisation:organisations(id, name, type, status, status_notes:organisation_status_notes(note))")
       .eq("user_id", user.id)
       .order("created_at")
       .limit(1),
@@ -73,7 +74,8 @@ export const getMembership = cache(async (): Promise<{ role: MembershipRole; org
   );
   const row = rows[0];
   if (!row?.organisation) return null;
-  return { role: row.role, organisation: row.organisation };
+  const { status_notes, ...organisation } = row.organisation;
+  return { role: row.role, organisation: { ...organisation, status_note: statusNoteOf({ status_notes }) } };
 });
 
 // Where someone belongs once signed in.

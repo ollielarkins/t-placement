@@ -99,14 +99,14 @@ isOneToOne: false
                   ]
                 },"employers": {
                   Row: {
-                    "charity_number": string | null,"companies_house_number": string | null,"insurance_expires_on": string | null,"organisation_id": string,"risk_assessment_on": string | null,"safeguarding_lead_email": string | null,"safeguarding_lead_name": string | null,"safeguarding_lead_phone": string | null,"sector": string | null,"size_band": string | null
+                    "charity_number": string | null,"companies_house_number": string | null,"insurance_expires_on": string | null,"organisation_id": string,"risk_assessment_on": string | null,"safeguarding_lead_email": string | null,"safeguarding_lead_name": string | null,"safeguarding_lead_phone": string | null,"sector": string | null,"size_band": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "charity_number"?: string | null,"companies_house_number"?: string | null,"insurance_expires_on"?: string | null,"organisation_id": string,"risk_assessment_on"?: string | null,"safeguarding_lead_email"?: string | null,"safeguarding_lead_name"?: string | null,"safeguarding_lead_phone"?: string | null,"sector"?: string | null,"size_band"?: string | null
+                    "charity_number"?: string | null,"companies_house_number"?: string | null,"insurance_expires_on"?: string | null,"organisation_id": string,"risk_assessment_on"?: string | null,"safeguarding_lead_email"?: string | null,"safeguarding_lead_name"?: string | null,"safeguarding_lead_phone"?: string | null,"sector"?: string | null,"size_band"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "charity_number"?: string | null,"companies_house_number"?: string | null,"insurance_expires_on"?: string | null,"organisation_id"?: string,"risk_assessment_on"?: string | null,"safeguarding_lead_email"?: string | null,"safeguarding_lead_name"?: string | null,"safeguarding_lead_phone"?: string | null,"sector"?: string | null,"size_band"?: string | null
+                    "charity_number"?: string | null,"companies_house_number"?: string | null,"insurance_expires_on"?: string | null,"organisation_id"?: string,"risk_assessment_on"?: string | null,"safeguarding_lead_email"?: string | null,"safeguarding_lead_name"?: string | null,"safeguarding_lead_phone"?: string | null,"sector"?: string | null,"size_band"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -183,14 +183,14 @@ isOneToOne: false
                   ]
                 },"listings": {
                   Row: {
-                    "address_line1": string | null,"closing_date": string | null,"created_at": string,"created_by": string | null,"description": string,"employer_id": string,"end_date": string | null,"hours_total": number,"id": string,"latitude": number | null,"longitude": number | null,"pattern": Database["public"]['Enums']["placement_pattern"] | null,"places": number,"postcode": string | null,"published_at": string | null,"region": Database["public"]['Enums']["region"] | null,"remote_mode": Database["public"]['Enums']["remote_mode"],"route_id": number | null,"start_date": string | null,"status": Database["public"]['Enums']["listing_status"],"subjects": (string)[],"title": string,"town": string | null,"updated_at": string
+                    "address_line1": string | null,"closed_because_full": boolean,"closing_date": string | null,"created_at": string,"created_by": string | null,"description": string,"employer_id": string,"end_date": string | null,"hours_total": number,"id": string,"latitude": number | null,"longitude": number | null,"pattern": Database["public"]['Enums']["placement_pattern"] | null,"places": number,"postcode": string | null,"published_at": string | null,"region": Database["public"]['Enums']["region"] | null,"remote_mode": Database["public"]['Enums']["remote_mode"],"route_id": number | null,"start_date": string | null,"status": Database["public"]['Enums']["listing_status"],"subjects": (string)[],"title": string,"town": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "address_line1"?: string | null,"closing_date"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string,"employer_id": string,"end_date"?: string | null,"hours_total"?: number,"id"?: string,"latitude"?: number | null,"longitude"?: number | null,"pattern"?: Database["public"]['Enums']["placement_pattern"] | null,"places"?: number,"postcode"?: string | null,"published_at"?: string | null,"region"?: Database["public"]['Enums']["region"] | null,"remote_mode"?: Database["public"]['Enums']["remote_mode"],"route_id"?: number | null,"start_date"?: string | null,"status"?: Database["public"]['Enums']["listing_status"],"subjects"?: (string)[],"title": string,"town"?: string | null,"updated_at"?: string
+                    "address_line1"?: string | null,"closed_because_full"?: boolean,"closing_date"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string,"employer_id": string,"end_date"?: string | null,"hours_total"?: number,"id"?: string,"latitude"?: number | null,"longitude"?: number | null,"pattern"?: Database["public"]['Enums']["placement_pattern"] | null,"places"?: number,"postcode"?: string | null,"published_at"?: string | null,"region"?: Database["public"]['Enums']["region"] | null,"remote_mode"?: Database["public"]['Enums']["remote_mode"],"route_id"?: number | null,"start_date"?: string | null,"status"?: Database["public"]['Enums']["listing_status"],"subjects"?: (string)[],"title": string,"town"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "address_line1"?: string | null,"closing_date"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string,"employer_id"?: string,"end_date"?: string | null,"hours_total"?: number,"id"?: string,"latitude"?: number | null,"longitude"?: number | null,"pattern"?: Database["public"]['Enums']["placement_pattern"] | null,"places"?: number,"postcode"?: string | null,"published_at"?: string | null,"region"?: Database["public"]['Enums']["region"] | null,"remote_mode"?: Database["public"]['Enums']["remote_mode"],"route_id"?: number | null,"start_date"?: string | null,"status"?: Database["public"]['Enums']["listing_status"],"subjects"?: (string)[],"title"?: string,"town"?: string | null,"updated_at"?: string
+                    "address_line1"?: string | null,"closed_because_full"?: boolean,"closing_date"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string,"employer_id"?: string,"end_date"?: string | null,"hours_total"?: number,"id"?: string,"latitude"?: number | null,"longitude"?: number | null,"pattern"?: Database["public"]['Enums']["placement_pattern"] | null,"places"?: number,"postcode"?: string | null,"published_at"?: string | null,"region"?: Database["public"]['Enums']["region"] | null,"remote_mode"?: Database["public"]['Enums']["remote_mode"],"route_id"?: number | null,"start_date"?: string | null,"status"?: Database["public"]['Enums']["listing_status"],"subjects"?: (string)[],"title"?: string,"town"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -267,14 +267,14 @@ isOneToOne: true
                   ]
                 },"messages": {
                   Row: {
-                    "body": string,"created_at": string,"id": string,"sender_id": string,"thread_id": string
+                    "body": string,"created_at": string,"id": string,"sender_id": string,"sender_side": string | null,"thread_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "body": string,"created_at"?: string,"id"?: string,"sender_id"?: string,"thread_id": string
+                    "body": string,"created_at"?: string,"id"?: string,"sender_id"?: string,"sender_side"?: string | null,"thread_id": string
                   }
                   Update: {
-                    "body"?: string,"created_at"?: string,"id"?: string,"sender_id"?: string,"thread_id"?: string
+                    "body"?: string,"created_at"?: string,"id"?: string,"sender_id"?: string,"sender_side"?: string | null,"thread_id"?: string
                   }
                   Relationships: [
                     {
@@ -311,6 +311,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"organisation_status_notes": {
+                  Row: {
+                    "note": string,"organisation_id": string,"written_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "note": string,"organisation_id": string,"written_at"?: string
+                  }
+                  Update: {
+                    "note"?: string,"organisation_id"?: string,"written_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "organisation_status_notes_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: true
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"organisations": {
                   Row: {
                     "address_line1": string | null,"address_line2": string | null,"created_at": string,"created_by": string | null,"id": string,"latitude": number | null,"longitude": number | null,"name": string,"postcode": string | null,"region": Database["public"]['Enums']["region"] | null,"status": Database["public"]['Enums']["verification_status"],"status_note": string | null,"town": string | null,"type": Database["public"]['Enums']["organisation_type"],"updated_at": string,"verified_at": string | null,"verified_by": string | null,"website": string | null
@@ -337,16 +357,42 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"placements": {
+                },"placement_decisions": {
                   Row: {
-                    "application_id": string | null,"college_decided_at": string | null,"college_decided_by": string | null,"created_at": string,"employer_id": string | null,"end_date": string | null,"hours_target": number,"id": string,"invited_employer_contact": string | null,"invited_employer_email": string | null,"invited_employer_name": string | null,"listing_id": string | null,"role_title": string,"source": Database["public"]['Enums']["placement_source"],"start_date": string | null,"status": Database["public"]['Enums']["placement_status"],"status_reason": string | null,"student_id": string,"updated_at": string
+                    "decided_at": string,"decided_by": string | null,"placement_id": string,"reason": string | null,"status": Database["public"]['Enums']["placement_status"]
                   }
                   ComputedFields: never
                   Insert: {
-                    "application_id"?: string | null,"college_decided_at"?: string | null,"college_decided_by"?: string | null,"created_at"?: string,"employer_id"?: string | null,"end_date"?: string | null,"hours_target"?: number,"id"?: string,"invited_employer_contact"?: string | null,"invited_employer_email"?: string | null,"invited_employer_name"?: string | null,"listing_id"?: string | null,"role_title": string,"source": Database["public"]['Enums']["placement_source"],"start_date"?: string | null,"status"?: Database["public"]['Enums']["placement_status"],"status_reason"?: string | null,"student_id": string,"updated_at"?: string
+                    "decided_at"?: string,"decided_by"?: string | null,"placement_id": string,"reason"?: string | null,"status": Database["public"]['Enums']["placement_status"]
                   }
                   Update: {
-                    "application_id"?: string | null,"college_decided_at"?: string | null,"college_decided_by"?: string | null,"created_at"?: string,"employer_id"?: string | null,"end_date"?: string | null,"hours_target"?: number,"id"?: string,"invited_employer_contact"?: string | null,"invited_employer_email"?: string | null,"invited_employer_name"?: string | null,"listing_id"?: string | null,"role_title"?: string,"source"?: Database["public"]['Enums']["placement_source"],"start_date"?: string | null,"status"?: Database["public"]['Enums']["placement_status"],"status_reason"?: string | null,"student_id"?: string,"updated_at"?: string
+                    "decided_at"?: string,"decided_by"?: string | null,"placement_id"?: string,"reason"?: string | null,"status"?: Database["public"]['Enums']["placement_status"]
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "placement_decisions_decided_by_fkey"
+      columns: ["decided_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "placement_decisions_placement_id_fkey"
+      columns: ["placement_id"]
+isOneToOne: false
+      referencedRelation: "placements"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"placements": {
+                  Row: {
+                    "address_line1": string | null,"application_id": string | null,"college_decided_at": string | null,"created_at": string,"description": string | null,"employer_id": string | null,"end_date": string | null,"hours_target": number,"id": string,"invited_employer_contact": string | null,"invited_employer_email": string | null,"invited_employer_name": string | null,"listing_id": string | null,"pattern": Database["public"]['Enums']["placement_pattern"] | null,"paused_by_side": string | null,"postcode": string | null,"remote_mode": Database["public"]['Enums']["remote_mode"] | null,"role_title": string,"source": Database["public"]['Enums']["placement_source"],"start_date": string | null,"status": Database["public"]['Enums']["placement_status"],"status_reason": string | null,"student_id": string,"town": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "address_line1"?: string | null,"application_id"?: string | null,"college_decided_at"?: string | null,"created_at"?: string,"description"?: string | null,"employer_id"?: string | null,"end_date"?: string | null,"hours_target"?: number,"id"?: string,"invited_employer_contact"?: string | null,"invited_employer_email"?: string | null,"invited_employer_name"?: string | null,"listing_id"?: string | null,"pattern"?: Database["public"]['Enums']["placement_pattern"] | null,"paused_by_side"?: string | null,"postcode"?: string | null,"remote_mode"?: Database["public"]['Enums']["remote_mode"] | null,"role_title": string,"source": Database["public"]['Enums']["placement_source"],"start_date"?: string | null,"status"?: Database["public"]['Enums']["placement_status"],"status_reason"?: string | null,"student_id": string,"town"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "address_line1"?: string | null,"application_id"?: string | null,"college_decided_at"?: string | null,"created_at"?: string,"description"?: string | null,"employer_id"?: string | null,"end_date"?: string | null,"hours_target"?: number,"id"?: string,"invited_employer_contact"?: string | null,"invited_employer_email"?: string | null,"invited_employer_name"?: string | null,"listing_id"?: string | null,"pattern"?: Database["public"]['Enums']["placement_pattern"] | null,"paused_by_side"?: string | null,"postcode"?: string | null,"remote_mode"?: Database["public"]['Enums']["remote_mode"] | null,"role_title"?: string,"source"?: Database["public"]['Enums']["placement_source"],"start_date"?: string | null,"status"?: Database["public"]['Enums']["placement_status"],"status_reason"?: string | null,"student_id"?: string,"town"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -354,12 +400,6 @@ isOneToOne: false
       columns: ["application_id"]
 isOneToOne: true
       referencedRelation: "applications"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "placements_college_decided_by_fkey"
-      columns: ["college_decided_by"]
-isOneToOne: false
-      referencedRelation: "profiles"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "placements_employer_id_fkey"
@@ -503,11 +543,19 @@ isOneToOne: false
 "admin_set_organisation_status":
 { Args: { "p_note"?: string,"p_organisation_id": string,"p_status": Database["public"]['Enums']["verification_status"] }; Returns: undefined
                            },
+"admin_verify_employer":
+{ Args: { "p_employer_version": string,"p_organisation_id": string,"p_organisation_version": string }; Returns: undefined
+                           },
 "apply_to_listing":
 { Args: { "p_cover_note"?: string,"p_listing_id": string }; Returns: string
                            },
 "cancel_invitation":
 { Args: { "p_invitation_id": string }; Returns: undefined
+                           },
+"college_settings":
+{ Args: { "p_college_id": string }; Returns: {
+              "approval_mode": string,"email_domains": (string)[],"organisation_id": string,"ukprn": string
+            }[]
                            },
 "complete_student_onboarding":
 { Args: { "p_college_id": string,"p_date_of_birth": string,"p_full_name": string,"p_postcode": string,"p_route_id": number,"p_t_level_subject": string,"p_year_of_study": number }; Returns: Database["public"]['Enums']["college_link_status"]
@@ -530,6 +578,9 @@ isOneToOne: false
                            },
 "invite_to_organisation":
 { Args: { "p_email": string,"p_membership_role"?: Database["public"]['Enums']["membership_role"],"p_organisation_id": string,"p_user_role": Database["public"]['Enums']["user_role"] }; Returns: string
+                           },
+"leave_organisation":
+{ Args: { "p_organisation_id": string }; Returns: undefined
                            },
 "log_hours":
 { Args: { "p_hours": number,"p_note"?: string,"p_placement_id": string,"p_work_date": string }; Returns: string

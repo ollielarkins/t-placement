@@ -165,6 +165,14 @@ const CASES: Case[] = [
     link: LISTING_PAGE,
   },
   {
+    kind: "listing_reopened",
+    payload: { listing_id: LISTING },
+    viewer: EMPLOYER,
+    named: "A place has come free on your listing “Junior CAD technician”. It is paused until you make it live again.",
+    plain: "A place has come free on one of your listings. It is paused until you make it live again.",
+    link: LISTING_PAGE,
+  },
+  {
     kind: "organisation_verified",
     payload: { organisation_id: ORG },
     viewer: EMPLOYER,
@@ -310,6 +318,14 @@ const CASES: Case[] = [
     viewer: COLLEGE,
     named: "The placement “Workshop assistant” is waiting for your college to approve it.",
     plain: "A placement is waiting for your college to approve it.",
+    link: NO_LINK,
+  },
+  {
+    kind: "placement_employer_suspended",
+    payload: { placement_id: PLACEMENT, organisation_id: ORG },
+    viewer: COLLEGE,
+    named: "The placement “Workshop assistant” is with an employer that T-Placement has suspended.",
+    plain: "A placement is with an employer that T-Placement has suspended.",
     link: NO_LINK,
   },
   {

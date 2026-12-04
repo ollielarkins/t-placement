@@ -126,6 +126,8 @@ const PLACEMENT_NEWS: Record<string, string> = {
   placement_paused: "has been paused",
   placement_complete: "has been marked as complete",
   placement_ended_early: "has ended early",
+  // To the student's college, when T-Placement suspends the employer of a live placement.
+  placement_employer_suspended: "is with an employer that T-Placement has suspended",
 };
 
 // What T-Placement has decided about an organisation: with its name, and without.
@@ -215,6 +217,13 @@ export function describe(kind: string, payload: unknown, viewer: Viewer, known: 
     case "listing_closed":
       return toListing(
         listing ? `T-Placement has closed your listing ${named(listing.title)}.` : "T-Placement has closed one of your listings.",
+      );
+    case "listing_reopened":
+      // A listing that closed because every place was taken, when one of them comes free.
+      return toListing(
+        listing
+          ? `A place has come free on your listing ${named(listing.title)}. It is paused until you make it live again.`
+          : "A place has come free on one of your listings. It is paused until you make it live again.",
       );
     case "document_checked": {
       const documentKind = typeof data.kind === "string" && Object.hasOwn(DOCUMENT_CHECKED, data.kind) ? data.kind : "other";

@@ -3,6 +3,7 @@ import { getClient } from "@/lib/auth/session";
 import { rowOf, rowsOf } from "@/lib/errors";
 import type { DocumentSummary } from "./checklist";
 import { cleanFileName, extensionOfPath } from "./files";
+import { statusNoteOf } from "@/lib/organisations/notes";
 
 // Reading an organisation's checks and documents. Row-level security returns them to the
 // organisation's own members and to T-Placement's admins, and to nobody else.
@@ -50,15 +51,18 @@ export async function getDocument(documentId: string): Promise<OrganisationDocum
 // What the checks page shows about the organisation itself.
 export async function getVerification(organisationId: string) {
   const supabase = await getClient();
-  return rowOf(
+  const row = rowOf(
     await supabase
       .from("organisations")
       .select(
-        "id, name, status, status_note, verified_at, employer:employers(companies_house_number, charity_number, safeguarding_lead_name, safeguarding_lead_email, safeguarding_lead_phone)",
+        "id, name, status, verified_at, status_notes:organisation_status_notes(note), employer:employers(companies_house_number, charity_number, safeguarding_lead_name, safeguarding_lead_email, safeguarding_lead_phone)",
       )
       .eq("id", organisationId)
       .eq("type", "employer")
       .maybeSingle(),
     "Reading your organisation's checks",
   );
+  if (!row) return null;
+  const { status_notes, ...organisation } = row;
+  return { ...organisation, status_note: statusNoteOf({ status_notes }) };
 }

@@ -10,7 +10,7 @@ export async function getEmployerOrganisation(organisationId: string) {
     await supabase
       .from("organisations")
       .select(
-        "id, name, address_line1, address_line2, town, postcode, region, website, status, status_note, employer:employers(sector, size_band, companies_house_number, charity_number, safeguarding_lead_name, safeguarding_lead_email, safeguarding_lead_phone, insurance_expires_on, risk_assessment_on)",
+        "id, name, address_line1, address_line2, town, postcode, region, website, status, employer:employers(sector, size_band, companies_house_number, charity_number, safeguarding_lead_name, safeguarding_lead_email, safeguarding_lead_phone, insurance_expires_on, risk_assessment_on)",
       )
       .eq("id", organisationId)
       .maybeSingle(),
