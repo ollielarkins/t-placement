@@ -1,15 +1,28 @@
 import { expect, test } from "@playwright/test";
 import { createEmployer, signIn } from "./support/people";
-import { alertSaying, cardCalled, listingIds, listingRow, setHiddenField, sharedAdmin, verifiedEmployer } from "./support/pipeline";
 import {
+  alertSaying,
+  cardCalled,
+  listingIds,
+  listingRow,
+  notificationsFor,
+  setHiddenField,
+  sharedAdmin,
+  verifiedEmployer,
+} from "./support/pipeline";
+import {
+  acceptOffer,
   actingAs,
+  applyTo,
   createCollege,
   createListing,
   createStudent,
   daysFromToday,
   placeStudent,
   publishListing,
+  setApplicationStatus,
   setOrganisationStatus,
+  setPlacementStatus,
 } from "./support/world";
 
 const DESCRIPTION =
@@ -355,7 +368,11 @@ test("a listing closes by itself when its last place is taken, and says so", asy
   expect(await listingRow(listingId)).toMatchObject({ status: "closed" });
   await page.reload();
   await expect(page.getByText("All 2 places are filled.")).toBeVisible();
-  await expect(page.getByText("Nobody else can apply. A closed listing cannot be reopened or changed.")).toBeVisible();
+  await expect(
+    page.getByText(
+      "Every place is taken, so nobody else can apply. If a student gives up their place, the listing is paused so that you can fill it again.",
+    ),
+  ).toBeVisible();
   await expect(page.getByText("2 applications", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "See the applications for this listing" })).toHaveAttribute(
     "href",
@@ -414,4 +431,53 @@ test("the number of places cannot drop below the students who have accepted one"
   await expect(cardCalled(page, "Status")).toContainText("Closed");
   await expect(cardCalled(page, "Status")).toContainText("All 2 places are filled.");
   await expect(page.getByRole("button", { name: "Publish listing again" })).toHaveCount(0);
+});
+
+test("a full listing closes, and comes back paused when a place comes free, unless it was closed for good", async ({ page }) => {
+  test.setTimeout(90_000);
+  const employer = await verifiedEmployer("listing-full");
+  const college = await createCollege("listing-full");
+  const listingId = await publishListing(employer, { places: 1 });
+  // A student takes the only place; their college has not approved the placement yet.
+  const takePlace = async (name: string) => {
+    const student = await createStudent(college, name);
+    const applicationId = await applyTo(student, listingId);
+    await setApplicationStatus(employer, applicationId, "offered");
+    return { student, placementId: await acceptOffer(student, applicationId) };
+  };
+  const first = await takePlace("Alex Student");
+  expect(await listingRow(listingId)).toMatchObject({ status: "closed", closed_because_full: true });
+
+  await signIn(page, employer.email);
+  await page.goto(`/employer/listings/${listingId}`);
+  const status = cardCalled(page, "Status");
+  await expect(status).toContainText("The only place is filled.");
+  await expect(status).toContainText(
+    "Every place is taken, so nobody else can apply. If a student gives up their place, the listing is paused so that you can fill it again.",
+  );
+
+  // The student cancels before their college approves: the place is free again.
+  await setPlacementStatus(first.student, first.placementId, "cancelled");
+  expect(await listingRow(listingId)).toMatchObject({ status: "paused", closed_because_full: false });
+  expect(await notificationsFor(employer.id, "listing_reopened")).toEqual({ total: 1, unread: 1 });
+  await page.reload();
+  await expect(status.getByText("Paused", { exact: true })).toBeVisible();
+  await status.getByRole("button", { name: "Publish listing again" }).click();
+  await expect(page.getByRole("status")).toContainText("live");
+
+  // Full again, and this time closed for good.
+  const second = await takePlace("Billie Student");
+  await page.reload();
+  await status.getByRole("link", { name: "Close for good" }).click();
+  await expect(page.getByRole("heading", { name: "Close this listing for good?" })).toBeVisible();
+  await expect(page.getByText("Closed for good, the listing stays closed even if a student gives up their place.")).toBeVisible();
+  await page.getByRole("button", { name: "Close for good" }).click();
+  await expect(page).toHaveURL(`/employer/listings/${listingId}?notice=listing-closed`);
+  await expect(status).toContainText("Nobody else can apply. A closed listing cannot be reopened or changed.");
+  await expect(status.getByRole("link", { name: "Close for good" })).toHaveCount(0);
+  expect(await listingRow(listingId)).toMatchObject({ status: "closed", closed_because_full: false });
+
+  await setPlacementStatus(second.student, second.placementId, "cancelled");
+  expect(await listingRow(listingId)).toMatchObject({ status: "closed" });
+  expect(await notificationsFor(employer.id, "listing_reopened")).toEqual({ total: 1, unread: 1 });
 });

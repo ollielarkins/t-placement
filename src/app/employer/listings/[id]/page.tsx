@@ -38,7 +38,11 @@ function statusMeaning(listing: Listing, today: string, organisationVerified: bo
     case "paused":
       return "Nobody can apply while this listing is paused.";
     case "closed":
-      return "Nobody else can apply. A closed listing cannot be reopened or changed.";
+      // A listing that closed because every place was taken comes back, paused, if a
+      // student gives up a place, unless the employer has closed it for good.
+      return listing.closed_because_full
+        ? "Every place is taken, so nobody else can apply. If a student gives up their place, the listing is paused so that you can fill it again."
+        : "Nobody else can apply. A closed listing cannot be reopened or changed.";
   }
 }
 
@@ -101,6 +105,14 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
                   </div>
                 )}
               </div>
+            ) : null}
+
+            {listing.status === "closed" && listing.closed_because_full ? (
+              <p className="mt-6">
+                <ButtonLink href={closeListingLink(listing.id)} variant="secondary">
+                  Close for good
+                </ButtonLink>
+              </p>
             ) : null}
 
             {listing.status === "closed" ? null : (

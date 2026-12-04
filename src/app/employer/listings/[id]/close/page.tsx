@@ -18,16 +18,22 @@ export default async function CloseListingPage({ params }: PageProps<"/employer/
   const [{ organisation }, { id }] = await Promise.all([requireEmployer(), params]);
   const listing = await getListing(organisation.id, id);
   if (!listing) notFound();
-  // Only a live or paused listing can be closed. For anything else, show where it stands.
-  if (listing.status !== "live" && listing.status !== "paused") redirect(listingLink(listing.id));
+  // Only a live or paused listing can be closed, or one that closed because every place was
+  // taken and would come back if a place came free. For anything else, show where it stands.
+  const full = listing.status === "closed" && listing.closed_because_full;
+  if (listing.status !== "live" && listing.status !== "paused" && !full) redirect(listingLink(listing.id));
 
   return (
     <>
-      <PageHeader title="Close this listing?" lead={listing.title} back={{ href: listingLink(listing.id), label: "the listing" }} />
+      <PageHeader title={full ? "Close this listing for good?" : "Close this listing?"} lead={listing.title} back={{ href: listingLink(listing.id), label: "the listing" }} />
       <Card className="max-w-2xl">
         <div className="space-y-3 text-base">
           <p className="font-semibold text-navy">Closing is final. A closed listing cannot be reopened or changed.</p>
-          <p>Nobody else will be able to apply.</p>
+          {full ? (
+            <p>Every place is taken. Closed for good, the listing stays closed even if a student gives up their place.</p>
+          ) : (
+            <p>Nobody else will be able to apply.</p>
+          )}
           <p>
             {listing.applications.total === 0
               ? "This listing has no applications."
@@ -41,7 +47,7 @@ export default async function CloseListingPage({ params }: PageProps<"/employer/
           <ActionForm action={closeListing}>
             <HiddenFields fields={{ listing_id: listing.id }} />
             <div className="flex flex-wrap gap-3">
-              <SubmitButton variant="danger">Close listing</SubmitButton>
+              <SubmitButton variant="danger">{full ? "Close for good" : "Close listing"}</SubmitButton>
               <ButtonLink href={listingLink(listing.id)} variant="secondary">
                 Cancel
               </ButtonLink>

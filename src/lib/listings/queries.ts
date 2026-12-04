@@ -29,7 +29,7 @@ export const getListing = cache(async (organisationId: string, id: string) => {
     await supabase
       .from("listings")
       .select(
-        "id, title, description, route_id, subjects, remote_mode, address_line1, town, postcode, region, places, hours_total, start_date, end_date, pattern, closing_date, status, published_at, created_at, updated_at, route:routes(name), all_applications:applications(count), new_applications:applications(count), offered_applications:applications(count), accepted_applications:applications(count)",
+        "id, title, description, route_id, subjects, remote_mode, address_line1, town, postcode, region, places, hours_total, start_date, end_date, pattern, closing_date, status, closed_because_full, published_at, created_at, updated_at, route:routes(name), all_applications:applications(count), new_applications:applications(count), offered_applications:applications(count), accepted_applications:applications(count)",
       )
       .eq("id", id)
       .eq("employer_id", organisationId)
