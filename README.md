@@ -34,6 +34,8 @@ Not built yet: the student, college and DfE screens, emails for notifications an
 
 T-Placement staff are made by hand, in the database: `update public.profiles set role = 'admin' where id = '<user id>';`
 
+Accounts are deleted by hand too, in the Supabase dashboard (Authentication, Users, Delete user), never from the app. Their profile, memberships and notifications go with them, and for a student their record, applications, placements, hours and the conversations about those. Messages they wrote on other people's conversations and concerns they raised stay, shown as written by a deleted account. An organisation whose only admin is deleted has no admin until T-Placement invites one; its members are told to get in touch.
+
 ## How it is put together
 
 - Next.js (App Router, TypeScript) running on Cloudflare Workers through OpenNext. Supabase for the database, sign-in and file storage.
@@ -82,6 +84,8 @@ Next.js is pinned at exactly 16.4.6. A newer version built without complaint and
 | `20261204101600_limits_on_what_people_write.sql` | Limits on the length of what people write, dates that are real days, and no blank names or titles |
 | `20261204101700_concerns_reach_who_can_act.sql` | Concerns go to everyone who can act on them, name only people involved, and can be closed |
 | `20261204101800_one_answer_for_outsiders.sql` | Someone outside an organisation gets the same answer whether or not it exists |
+| `20261204101900_names_given_by_their_owner.sql` | A name is kept only once the person who owns the address gives it |
+| `20261204102000_people_can_be_deleted.sql` | A person's account can be deleted; what they wrote for others stays, without their name |
 
 Migrations are only ever added. One that has been pushed is never edited.
 
@@ -207,6 +211,7 @@ These were assumptions made while building. Change them if the colleges or the s
 - An employer can make offers, start placements, confirm hours and publish listings only while it is verified and has checked insurance that is in date.
 - Changing the organisation's name or Companies House or charity number before it is verified sends its documents back to be checked.
 - Nobody can change their own sign-in address.
+- Sign-up asks only for an email address. People give their name once they have proved they own it, so nobody can put a name on someone else's address.
 - A concern is never shown to the person it is about.
 - Listings need a description of 50+ characters, a route, a postcode and a start date to go live. A closed listing cannot be reopened.
 - An employer can make more offers than a listing has places. The listing closes when the places are filled. If a student then gives up their place, the listing comes back paused, unless the employer closed it for good.
