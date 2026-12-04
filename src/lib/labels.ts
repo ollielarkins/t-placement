@@ -98,6 +98,15 @@ export const USER_ROLES: Record<Enums["user_role"], string> = {
   admin: "T-Placement",
 };
 
+// The same kinds of account inside a sentence: "This account is already set up as a student".
+export const USER_ROLE_IN_A_SENTENCE: Record<Enums["user_role"], string> = {
+  student: "a student",
+  employer: "an employer",
+  college: "college staff",
+  dfe: "Department for Education staff",
+  admin: "T-Placement staff",
+};
+
 export const MEMBERSHIP_ROLES: Record<Enums["membership_role"], string> = {
   admin: "Admin",
   member: "Member",

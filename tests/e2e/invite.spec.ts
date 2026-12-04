@@ -233,7 +233,7 @@ test("a student's account and a T-Placement admin's account cannot join an emplo
   await expect(
     alertSaying(
       page,
-      "This account is already set up as student. It cannot join this organisation. Ask to be invited at a different email address.",
+      "This account is already set up as a student. It cannot join this organisation. Ask to be invited at a different email address.",
     ),
   ).toBeVisible();
   expect(await standingOf(student)).toEqual({ role: "student", organisations: {} });
@@ -245,7 +245,7 @@ test("a student's account and a T-Placement admin's account cannot join an emplo
   await expect(
     alertSaying(
       adminPage,
-      "This account is already set up as admin. It cannot join this organisation. Ask to be invited at a different email address.",
+      "This account is already set up as T-Placement staff. It cannot join this organisation. Ask to be invited at a different email address.",
     ),
   ).toBeVisible();
   expect(await standingOf(platformAdmin)).toEqual({ role: "admin", organisations: {} });

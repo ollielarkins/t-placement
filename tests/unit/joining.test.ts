@@ -115,12 +115,33 @@ describe("when the database refuses", () => {
     );
   });
 
-  it("says what to do when the account is of another kind, whichever kind", () => {
-    for (const kind of ["student", "college", "dfe", "admin", "employer"]) {
+  it("says what kind of account it is in the site's words, not the database's, and what to do", () => {
+    const inOurWords = {
+      student: "a student",
+      employer: "an employer",
+      college: "college staff",
+      dfe: "Department for Education staff",
+      // The database's word for T-Placement's own staff. Said as it came, on an invitation
+      // to join as an admin, it would read as the role being offered.
+      admin: "T-Placement staff",
+    };
+    for (const [kind, words] of Object.entries(inOurWords)) {
+      expect(joinRefusal(`This account is already set up as ${kind}.`)).toBe(
+        `This account is already set up as ${words}. It cannot join this organisation. Ask to be invited at a different email address.`,
+      );
+    }
+  });
+
+  it("leaves a kind of account it has no words for as the database said it", () => {
+    for (const kind of ["governor", "constructor", "__proto__", "to_string"]) {
       expect(joinRefusal(`This account is already set up as ${kind}.`)).toBe(
         `This account is already set up as ${kind}. It cannot join this organisation. Ask to be invited at a different email address.`,
       );
     }
+    // Only that one sentence is reworded: anything longer or shaped differently is kept.
+    expect(joinRefusal("This account is already set up as student. Sign in again.")).toBe(
+      "This account is already set up as student. Sign in again. It cannot join this organisation. Ask to be invited at a different email address.",
+    );
   });
 
   it("shows any other message as it is", () => {
@@ -187,6 +208,8 @@ describe("the database's refusals that the app knows by their words", () => {
     expect(invitationPageExplains("This invitation is invalid or has expired.")).toBe(true);
     expect(invitationPageExplains("This invitation was sent to a different email address.")).toBe(true);
     expect(joinRefusal("You already belong to another organisation.")).not.toBe("You already belong to another organisation.");
-    expect(joinRefusal("This account is already set up as college.")).not.toBe("This account is already set up as college.");
+    expect(joinRefusal("This account is already set up as college.")).toBe(
+      "This account is already set up as college staff. It cannot join this organisation. Ask to be invited at a different email address.",
+    );
   });
 });

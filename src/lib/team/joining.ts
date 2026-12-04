@@ -1,6 +1,6 @@
 import type { Route } from "next";
 import { isUuid } from "@/lib/documents/files";
-import { MEMBERSHIP_ROLE_IN_A_SENTENCE } from "@/lib/labels";
+import { MEMBERSHIP_ROLE_IN_A_SENTENCE, USER_ROLE_IN_A_SENTENCE } from "@/lib/labels";
 import type { Database } from "@/lib/supabase/database.types";
 
 // Joining an organisation with an invitation: the small pure parts. What an invitation
@@ -79,8 +79,8 @@ export function invitationPageExplains(message: string): boolean {
 }
 
 // What to do next, for the refusals that are about the person's account. The database's
-// own sentence comes first and ours follows it. A message that is not listed here is shown
-// as it is.
+// sentence comes first and ours follows it. A message that is not listed here is shown as
+// it is.
 const WHAT_TO_DO: ReadonlyArray<readonly [starts: string, advice: string]> = [
   [
     "You already belong to another organisation.",
@@ -89,7 +89,22 @@ const WHAT_TO_DO: ReadonlyArray<readonly [starts: string, advice: string]> = [
   ["This account is already set up as", "It cannot join this organisation. Ask to be invited at a different email address."],
 ];
 
+// The database names the kind of account by its own word for it: "college", "dfe", and
+// "admin" for T-Placement's own staff, which on an invitation to join as an admin would
+// read as something else. That sentence is said again here in the words the rest of the
+// site uses. A word that is not a kind of account is left as it came.
+const SET_UP_AS = /^This account is already set up as ([a-z_]+)\.$/;
+
+function isKindOfAccount(word: string): word is Enums["user_role"] {
+  return Object.hasOwn(USER_ROLE_IN_A_SENTENCE, word);
+}
+
+function inOurWords(message: string): string {
+  const kind = SET_UP_AS.exec(message)?.[1];
+  return kind && isKindOfAccount(kind) ? `This account is already set up as ${USER_ROLE_IN_A_SENTENCE[kind]}.` : message;
+}
+
 export function joinRefusal(message: string): string {
   const advice = WHAT_TO_DO.find(([starts]) => message.startsWith(starts))?.[1];
-  return advice ? `${message} ${advice}` : message;
+  return advice ? `${inOurWords(message)} ${advice}` : message;
 }
