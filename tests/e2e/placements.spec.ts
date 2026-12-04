@@ -45,7 +45,7 @@ test("a placement from the college's approval to complete", async ({ page }) => 
   await signIn(page, employer.email);
 
   // Waiting for the college: nothing for the employer to do yet.
-  await page.getByRole("link", { name: "Placements" }).click();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Placements" }).click();
   await expect(page.getByRole("heading", { name: "Placements", level: 1 })).toBeVisible();
   await expect(page.getByText("No placement is approved, in progress or paused at the moment.")).toBeVisible();
   await page.getByRole("link", { name: "Waiting for the college (1)" }).click();

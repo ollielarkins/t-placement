@@ -284,3 +284,32 @@ test("a long record of confirmed hours shows the latest days, with the rest one 
     cardCalled(page, /^Status$/).getByText("2.5 more hours need to be confirmed before this placement can be marked as complete."),
   ).toBeVisible();
 });
+
+test("going back after confirming hours does not show them as still waiting", async ({ page }) => {
+  const employer = await verifiedEmployer("hours-back");
+  const college = await createCollege("hours-back");
+  const student = await createStudent(college, "Alex Student");
+  const { placementId } = await placeStudent({ employer, college, student });
+  await logHours(student, placementId, { hours: 7, daysAgo: 1 });
+  await signIn(page, employer.email);
+
+  await page.goto("/employer/placements?status=hours-to-confirm");
+  await expect(page.getByRole("link", { name: "Hours to confirm (1)" })).toBeVisible();
+  await page.getByRole("link", { name: "Alex Student" }).click();
+  await expect(page).toHaveURL(`/employer/placements/${placementId}`);
+  const hours = cardCalled(page, /^Hours$/);
+  await hours.getByRole("button", { name: /^Confirm 7 hours for/ }).click();
+  await expect(page).toHaveURL(/notice=hours-confirmed/);
+  await expect(hours.getByText("7 of 315 hours confirmed")).toBeVisible();
+
+  // The browser's back button: the placement as it now is, not as it was when first opened.
+  await page.goBack();
+  await expect(page).toHaveURL(`/employer/placements/${placementId}`);
+  await expect(hours.getByText("7 of 315 hours confirmed")).toBeVisible();
+  await expect(hours.getByRole("button", { name: /^Confirm/ })).toHaveCount(0);
+  // And the list no longer counts it among the placements with hours to confirm.
+  await page.goBack();
+  await expect(page).toHaveURL("/employer/placements?status=hours-to-confirm");
+  await expect(page.getByRole("link", { name: "Hours to confirm (0)" })).toBeVisible();
+  await expect(page.getByText("There are no hours waiting for you to confirm.")).toBeVisible();
+});

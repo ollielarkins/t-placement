@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireEmployer } from "@/lib/auth/session";
 import { userMessage, type DbError } from "@/lib/errors";
@@ -31,6 +32,15 @@ const NO_SUCH_HOURS = "We could not find those hours. Go back to the placement a
 const ALREADY_CONFIRMED = "These hours are already confirmed.";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
+
+// Sends the person back to the placement, at its hours. The pages the browser has kept are
+// thrown away first: they show the hours as they were, and the browser's back button would
+// otherwise bring them back with a "Confirm" button for hours that are already confirmed.
+// The list of placements and the dashboard count hours that are waiting, too.
+function backToHours(placementId: string, options: { notice: string; since?: number; until?: number }): never {
+  revalidatePath("/", "layout");
+  redirect(placementLink(placementId, { ...options, fragment: "hours" }));
+}
 
 // The placement, if it is this organisation's. The database would refuse someone else's
 // hours too; asking first means the answer never says whether they exist.
@@ -88,11 +98,10 @@ export async function confirmHours(_state: FormState, formData: FormData): Promi
     }
   }
 
-  const back = { fragment: "hours" };
   if (confirmed.length === 0) {
     if (failure) return formError(userMessage(failure));
-    if (changed > 0) redirect(placementLink(placementId, { notice: HOURS_CHANGED, ...back }));
-    if (alreadyConfirmed > 0) redirect(placementLink(placementId, { notice: HOURS_ALREADY_CONFIRMED, ...back }));
+    if (changed > 0) backToHours(placementId, { notice: HOURS_CHANGED });
+    if (alreadyConfirmed > 0) backToHours(placementId, { notice: HOURS_ALREADY_CONFIRMED });
     return formError(NO_SUCH_HOURS);
   }
   if (failure) console.error("Could not confirm some hours", { code: failure.code, message: failure.message });
@@ -101,14 +110,11 @@ export async function confirmHours(_state: FormState, formData: FormData): Promi
   // these days and name them. If this cannot be read the page says less, and no more.
   const reviewed = await supabase.from("hours_logs").select("reviewed_at").eq("placement_id", placementId).in("id", confirmed);
   const window = reviewed.error ? null : windowAround(reviewed.data.map((day) => day.reviewed_at));
-  redirect(
-    placementLink(placementId, {
-      notice: failure ? HOURS_SOME_FAILED : changed > 0 ? HOURS_SOME_CHANGED : HOURS_CONFIRMED,
-      since: window?.since,
-      until: window?.until,
-      ...back,
-    }),
-  );
+  backToHours(placementId, {
+    notice: failure ? HOURS_SOME_FAILED : changed > 0 ? HOURS_SOME_CHANGED : HOURS_CONFIRMED,
+    since: window?.since,
+    until: window?.until,
+  });
 }
 
 // Asks the student to check one day's hours, with a note they will read. The form is on
@@ -157,5 +163,5 @@ export async function queryHours(_state: FormState, formData: FormData): Promise
   });
   if (error) return formError(userMessage(error), formData);
 
-  redirect(placementLink(placementId, { notice: HOURS_QUERIED, fragment: "hours" }));
+  backToHours(placementId, { notice: HOURS_QUERIED });
 }
