@@ -124,7 +124,10 @@ test('a change made by T-Placement itself leaves the checks alone', async () => 
 test('insurance is not accepted with an expiry date more than 5 years away', async () => {
   const employer = await makeEmployer('versions-forever@example.test', 'Versions Forever Ltd');
   const tooFar = refused('P0001', /^That expiry date is more than 5 years away\. Check the certificate\.$/);
-  const forever = await uploadDocument(employer.user, employer.org, 'insurance', 'infinity');
+  // A date that is not a real day cannot even be saved (input-bounds.test.mjs).
+  await assert.rejects(uploadDocument(employer.user, employer.org, 'insurance', 'infinity'),
+    refused('23514', /documents_expires_on_real/));
+  const forever = await uploadDocument(employer.user, employer.org, 'insurance', '2200-12-31');
   await assert.rejects(rpc(id.admin, 'admin_check_document', { p_document_id: forever.id }), tooFar);
   await assert.rejects(rpc(id.admin, 'admin_check_document', { p_document_id: forever.id, p_expires_on: '9999-12-31' }), tooFar);
   await assert.rejects(rpc(id.admin, 'admin_check_document', { p_document_id: forever.id, p_expires_on: daysFromToday(5 * 366 + 2) }), tooFar);
