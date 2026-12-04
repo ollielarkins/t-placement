@@ -49,7 +49,7 @@ const rpc = async (userId, fn, args = {}) => {
 async function createUser(email, fullName) {
   return asOwner(async (q) => {
     const { rows: [u] } = await q(
-      'insert into auth.users (email, raw_user_meta_data) values ($1, $2) returning id',
+      'insert into auth.users (email, raw_user_meta_data, email_confirmed_at) values ($1, $2, now()) returning id',
       [email, { full_name: fullName }],
     );
     return u.id;
