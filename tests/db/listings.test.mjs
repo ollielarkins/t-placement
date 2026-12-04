@@ -276,16 +276,16 @@ test('two status changes at the same moment are taken one after the other', asyn
   assert.match(second.error.message, /^A listing cannot go from closed to paused\.$/);
   assert.equal(await listingStatus(listing), 'closed');
 
-  // The last place is taken while the employer is putting the listing back up: it stays closed.
+  // The last place is taken while the employer is pausing the listing: it stays closed.
+  // (An offer can only be accepted while the listing is live.)
   const filling = await makeLiveListing(user, org);
   const application = await rpc(id.student, 'apply_to_listing', { p_listing_id: filling });
   await rpc(user, 'set_application_status', { p_application_id: application, p_status: 'offered' });
-  await setListingStatus(user, filling, 'paused');
-  const republish = await overlap(
+  const pausing = await overlap(
     { user: id.student, ...call('accept_offer', { p_application_id: application }) },
-    { user, ...call('set_listing_status', { p_listing_id: filling, p_status: 'live' }) },
+    { user, ...call('set_listing_status', { p_listing_id: filling, p_status: 'paused' }) },
   );
-  assert.match(republish.error?.message ?? '', /^A listing cannot go from closed to live\.$/);
+  assert.match(pausing.error?.message ?? '', /^A listing cannot go from closed to paused\.$/);
   assert.equal(await listingStatus(filling), 'closed');
 });
 

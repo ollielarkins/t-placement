@@ -148,7 +148,12 @@ test('a self-found placement with an employer who is not on T-Placement: student
 });
 
 test('college staff are not told while the college has not confirmed the student', async () => {
+  // A student has to be confirmed to log a placement, and the college cannot drop a student
+  // who has one. So the placement is logged while the student is confirmed and the link is
+  // then taken back as the database owner.
+  await rpc(id.staff, 'set_student_college_link', { p_student_id: id.pendingStudent, p_status: 'confirmed' });
   id.pendingPlacement = await selfFound(id.pendingStudent);
+  await ownerRows("update public.students set college_link_status = 'pending' where profile_id = $1", [id.pendingStudent]);
   const thread = await threadOf('placement_id', id.pendingPlacement);
   await send(id.pendingStudent, thread, 'Hello?');
   assert.deepEqual(await unreadFor(thread), []);
@@ -160,7 +165,8 @@ test('college staff are not told while the college has not confirmed the student
   await rpc(id.staff, 'set_student_college_link', { p_student_id: id.pendingStudent, p_status: 'confirmed' });
   await send(id.pendingStudent, thread, 'Hello again');
   assert.deepEqual(await unreadFor(thread), ['staff', 'staff2']);
-  await rpc(id.staff, 'set_student_college_link', { p_student_id: id.pendingStudent, p_status: 'rejected' });
+  // Back to unconfirmed for the tests below, again as the database owner.
+  await ownerRows("update public.students set college_link_status = 'pending' where profile_id = $1", [id.pendingStudent]);
 });
 
 test('people who have lost access to a thread are no longer told about it', async () => {
@@ -176,8 +182,10 @@ test('people who have lost access to a thread are no longer told about it', asyn
   await everyoneReads(thread);
   assert.equal(await count(id.boss, 'delete from public.memberships where user_id = $1', [id.leaver]), 1);
   await rpc(id.staff, 'set_student_college_link', { p_student_id: id.second, p_status: 'rejected' });
-  await send(id.second, thread, 'Hello again');
-  assert.deepEqual(await unreadFor(thread), ['boss', 'colleague']);
+  // With no college watching, the student and the employer cannot write. T-Placement can.
+  await assert.rejects(send(id.second, thread, 'Hello again'), /on hold/);
+  await send(id.admin, thread, 'A note from T-Placement.');
+  assert.deepEqual(await unreadFor(thread), ['boss', 'colleague', 'second']);
 });
 
 test('two messages at the same moment still leave one unread notification each', async () => {

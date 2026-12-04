@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   pool, as, asOwner, open, rows, ownerRows, rpc, sleep,
-  createUser, makeAdmin, makeCollege, makeEmployer,
+  createUser, makeAdmin, makeCollege, makeEmployer, makeStudent,
 } from './helpers.mjs';
 
 const HASH = '$2a$10$abcdefghijklmnopqrstuuJ0Q1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6'; // not a real password
@@ -256,7 +256,8 @@ test('college staff and students are held to the same rule', async () => {
   // An employer cannot also join a college, and a student invitation does not create a membership.
   const staffToken = await invitationFor('safety-b@example.test', id.college, 'college', 'member');
   await assert.rejects(rpc(id.userB, 'accept_invitation', { p_token: staffToken }), /already set up as employer/);
-  const student = await createUser('safety-student@example.test');
+  // (The invitation confirms a student who has already set up their account.)
+  const student = await makeStudent('safety-student@example.test', id.college);
   assert.equal(await rpc(student, 'accept_invitation', { p_token: await invitationFor('safety-student@example.test', id.college, 'student', null) }), 'student');
   assert.deepEqual(await membership(student), []);
   await assert.rejects(

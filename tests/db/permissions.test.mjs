@@ -29,14 +29,17 @@ test('the functions the app can call are exactly these, for signed-in users only
     'accept_offer(p_application_id uuid)',
     'admin_check_document(p_document_id uuid, p_expires_on date)',
     'admin_set_organisation_status(p_organisation_id uuid, p_status verification_status, p_note text)',
+    'admin_verify_employer(p_organisation_id uuid, p_organisation_version timestamp with time zone, p_employer_version timestamp with time zone)',
     'apply_to_listing(p_listing_id uuid, p_cover_note text)',
     'cancel_invitation(p_invitation_id uuid)',
+    'college_settings(p_college_id uuid)',
     'complete_student_onboarding(p_full_name text, p_date_of_birth date, p_college_id uuid, p_route_id smallint, p_t_level_subject text, p_year_of_study smallint, p_postcode text)',
     'create_employer_organisation(p_name text, p_postcode text, p_region region, p_address_line1 text, p_town text, p_website text, p_sector text, p_size_band text, p_companies_house_number text, p_charity_number text)',
     'decide_placement(p_placement_id uuid, p_approve boolean, p_reason text)',
     'employer_student_summaries()',
     'invitation_preview(p_token uuid)',
     'invite_to_organisation(p_organisation_id uuid, p_email text, p_user_role user_role, p_membership_role membership_role)',
+    'leave_organisation(p_organisation_id uuid)',
     'log_hours(p_placement_id uuid, p_work_date date, p_hours numeric, p_note text)',
     'log_self_found_placement(p_role_title text, p_start_date date, p_end_date date, p_employer_id uuid, p_employer_name text, p_employer_contact text, p_employer_email text, p_hours_target integer)',
     'my_invitations()',
@@ -75,12 +78,14 @@ test('signed-in users can run only the helpers that policies need from the priva
     'can_see_application(app uuid)',
     'can_see_listing(listing uuid)',
     'can_see_placement(placement uuid)',
+    'can_see_placement_decision(placement uuid)',
     'can_see_profile(target uuid)',
     'document_folder_has_room(org uuid)',
     'document_path_in_use(path text)',
     'document_path_org(path text)',
     'is_admin()',
     'is_college_staff_for(student uuid, require_confirmed boolean)',
+    'is_current_staff(kind organisation_type, org uuid)',
     'is_member(org uuid)',
     'is_org_admin(org uuid)',
     'my_role()',
@@ -135,4 +140,37 @@ test('signed-in users write only the columns they are meant to', async () => {
     'reports.about_user_id insert', 'reports.body insert', 'reports.category insert',
     'reports.listing_id insert', 'reports.placement_id insert',
   ].sort());
+});
+
+test('signed-in users read every column of the tables they may read, except these', async () => {
+  // Row-level security decides which rows. These columns are withheld from every row.
+  const withheld = await ownerRows(
+    `select c.relname || '.' || a.attname as col
+     from pg_class c
+     join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+     where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')
+       and has_any_column_privilege('authenticated', c.oid, 'SELECT')
+       and not has_column_privilege('authenticated', c.oid, a.attnum, 'SELECT')
+     order by 1`);
+  assert.deepEqual(withheld.map((w) => w.col), [
+    'colleges.approval_mode', 'colleges.email_domains', 'colleges.ukprn',
+    'organisations.created_by', 'organisations.verified_by',
+  ]);
+});
+
+test('the tables kept for one side can be read and nothing else', async () => {
+  const grants = await ownerRows(
+    `select g.table_name || ' ' || lower(g.privilege_type) || ' ' || g.grantee as grant
+     from information_schema.table_privileges g
+     where g.table_schema = 'public' and g.grantee in ('anon', 'authenticated')
+       and g.table_name in ('organisation_status_notes', 'placement_decisions')
+     union
+     select c.table_name || '.' || c.column_name || ' ' || lower(c.privilege_type) || ' ' || c.grantee
+     from information_schema.column_privileges c
+     where c.table_schema = 'public' and c.grantee in ('anon', 'authenticated')
+       and c.table_name in ('organisation_status_notes', 'placement_decisions') and c.privilege_type <> 'SELECT'
+     order by 1`);
+  assert.deepEqual(grants.map((g) => g.grant), [
+    'organisation_status_notes select authenticated', 'placement_decisions select authenticated',
+  ]);
 });

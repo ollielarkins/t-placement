@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import {
   rows, ownerRows, rpc, call, overlap, refused,
-  createUser, makeAdmin, makeCollege, makeStudent, makeEmployer, joinOrganisation as join,
+  createUser, makeAdmin, makeCollege, makeStudent, makeEmployer, makeVerifiedEmployer, joinOrganisation as join,
 } from './helpers.mjs';
 
 const id = {};
@@ -23,8 +23,9 @@ const roleOf = async (user) => (await ownerRows('select role from public.members
 
 test('setup: two employers with a colleague each, a college, a student, DfE and a T-Placement admin', async () => {
   id.admin = await makeAdmin('inv-admin@example.test');
-  ({ user: id.userA, org: id.orgA } = await makeEmployer('inv-a@example.test', 'Invites A Ltd'));
-  ({ user: id.userB, org: id.orgB } = await makeEmployer('inv-b@example.test', 'Invites B Ltd'));
+  // Only a verified organisation can send invitations.
+  ({ user: id.userA, org: id.orgA } = await makeVerifiedEmployer('inv-a@example.test', 'Invites A Ltd', id.admin));
+  ({ user: id.userB, org: id.orgB } = await makeVerifiedEmployer('inv-b@example.test', 'Invites B Ltd', id.admin));
   id.memberA = await join('inv-a-colleague@example.test', id.orgA, 'member');
   ({ org: id.college, staff: id.staff } = await makeCollege('Invites College', 'inv-college.example.test', 'staff@inv-college.example.test'));
   id.student = await makeStudent('student@inv-college.example.test', id.college);
@@ -50,7 +51,9 @@ test('only organisation admins (and T-Placement admins) can send invitations', a
     await assert.rejects(invite(user, id.orgA, 'x@example.test'), refused('42501', /Only organisation admins can send invitations/), who);
   }
   await assert.rejects(invite(null, id.orgA, 'x@example.test'), /permission denied/);
-  await assert.rejects(invite(id.userA, randomUUID(), 'x@example.test'), refused('P0001', /Organisation not found/));
+  // An organisation that does not exist gets the same answer as one the caller is not an admin of.
+  await assert.rejects(invite(id.userA, randomUUID(), 'x@example.test'), refused('42501', /Only organisation admins can send invitations/));
+  await assert.rejects(invite(id.admin, randomUUID(), 'x@example.test'), refused('P0001', /Organisation not found/));
   const byAdmin = await invite(id.admin, id.orgA, 'invited-by-tplacement@example.test');
   assert.ok(byAdmin);
   // Nobody can write to the table directly.
@@ -132,7 +135,7 @@ test('two invitations to one address sent at the same moment leave one open link
 });
 
 test('an organisation can have at most 100 unaccepted invitations', async () => {
-  const { user, org } = await makeEmployer('inv-busy@example.test', 'Invites Busy Ltd');
+  const { user, org } = await makeVerifiedEmployer('inv-busy@example.test', 'Invites Busy Ltd', id.admin);
   await ownerRows(
     `insert into public.invitations (email, organisation_id, user_role, membership_role, expires_at)
      select 'waiting-' || n || '@example.test', $1, 'employer', 'member',
@@ -216,8 +219,10 @@ test('organisation admins and T-Placement admins cancel invitations that have no
   const invitation = await invite(id.userA, id.orgA, 'to-cancel@example.test');
   const token = await tokenOf(invitation);
   for (const [who, user] of Object.entries({ 'a plain member': id.memberA, 'another employer': id.userB, 'college staff': id.staff, 'a student': id.student })) {
-    await assert.rejects(rpc(user, 'cancel_invitation', { p_invitation_id: invitation }), refused('42501', /Only organisation admins can cancel invitations/), who);
+    // The same answer as for an invitation that does not exist: they cannot see invitations at all.
+    await assert.rejects(rpc(user, 'cancel_invitation', { p_invitation_id: invitation }), refused('P0001', /^Invitation not found\.$/), who);
   }
+  assert.ok(await tokenOf(invitation));
   await assert.rejects(rpc(null, 'cancel_invitation', { p_invitation_id: invitation }), /permission denied/);
   await assert.rejects(rpc(id.userA, 'cancel_invitation', { p_invitation_id: randomUUID() }), refused('P0001', /Invitation not found/));
 

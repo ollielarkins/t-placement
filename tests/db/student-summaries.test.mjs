@@ -31,7 +31,10 @@ test('setup: two employers, two colleges, students who apply', async () => {
   id.listing = await makeLiveListing(id.boss, id.org, { places: 5 });
   id.rivalListing = await makeLiveListing(id.rival, id.rivalOrg, { places: 5 });
   id.application = await rpc(id.confirmed, 'apply_to_listing', { p_listing_id: id.listing });
+  // A student has to be confirmed to apply. This one's college then says they are not theirs.
+  await rpc(id.staffX, 'set_student_college_link', { p_student_id: id.pending, p_status: 'confirmed' });
   await rpc(id.pending, 'apply_to_listing', { p_listing_id: id.listing });
+  await rpc(id.staffX, 'set_student_college_link', { p_student_id: id.pending, p_status: 'rejected' });
   await rpc(id.elsewhere, 'apply_to_listing', { p_listing_id: id.rivalListing });
 });
 

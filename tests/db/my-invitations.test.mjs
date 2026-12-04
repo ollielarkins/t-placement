@@ -2,7 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rows, ownerRows, rpc, createUser, makeEmployer } from './helpers.mjs';
+import { rows, ownerRows, rpc, createUser, makeAdmin, makeVerifiedEmployer } from './helpers.mjs';
 
 const id = {};
 
@@ -14,9 +14,10 @@ const mine = (user) => rows(user, 'select * from public.my_invitations()');
 const tokenOf = async (invitation) =>
   (await ownerRows('select token from public.invitations where id = $1', [invitation]))[0].token;
 
-test('setup: two employers', async () => {
-  ({ user: id.userA, org: id.orgA } = await makeEmployer('mine-a@example.test', 'Mine A Ltd'));
-  ({ user: id.userB, org: id.orgB } = await makeEmployer('mine-b@example.test', 'Mine B Ltd'));
+test('setup: two verified employers', async () => {
+  id.admin = await makeAdmin('mine-admin@example.test');
+  ({ user: id.userA, org: id.orgA } = await makeVerifiedEmployer('mine-a@example.test', 'Mine A Ltd', id.admin));
+  ({ user: id.userB, org: id.orgB } = await makeVerifiedEmployer('mine-b@example.test', 'Mine B Ltd', id.admin));
 });
 
 test('someone invited before they had an account finds the invitation once they have signed up', async () => {

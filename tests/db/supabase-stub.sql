@@ -24,14 +24,25 @@ grant usage on schema auth to anon, authenticated, service_role;
 -- Only the columns the migrations and tests use. On Supabase, Auth writes a new user as an
 -- insert followed by updates in the same transaction (the confirmation is one of those
 -- updates), and nobody but Auth and trusted database roles can write to this table.
+-- email_change is where Auth keeps the address a signed-in user has asked to change to,
+-- until the link sent to that address is followed.
 create table if not exists auth.users (
   id uuid primary key default gen_random_uuid(),
   email text unique,
   encrypted_password text,
   email_confirmed_at timestamptz,
   phone_confirmed_at timestamptz,
+  email_change text default '',
   raw_user_meta_data jsonb not null default '{}',
   created_at timestamptz not null default now()
+);
+
+-- One row per signed-in device. Auth's refresh tokens hang off these, so deleting a user's
+-- rows signs them out everywhere once their current access token runs out.
+create table if not exists auth.sessions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  created_at timestamptz default now()
 );
 
 create or replace function auth.jwt()
