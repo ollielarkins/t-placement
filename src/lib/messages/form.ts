@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { characters, plainNewlines } from "@/lib/listings/form";
+import { isBlank } from "@/lib/validation";
 
 // The database takes a message of 1 to 5,000 characters.
 export const MESSAGE_MAX = 5000;
@@ -10,7 +11,7 @@ export const messageSchema = z.object({
     .transform(plainNewlines)
     .superRefine((value, context) => {
       const length = characters(value);
-      if (length === 0) context.addIssue({ code: "custom", message: "Write a message" });
+      if (isBlank(value)) context.addIssue({ code: "custom", message: "Write a message" });
       else if (length > MESSAGE_MAX) {
         context.addIssue({ code: "custom", message: "Write a shorter message, 5,000 characters or fewer" });
       }

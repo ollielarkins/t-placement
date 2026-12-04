@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { todayInLondon } from "@/lib/format";
-import { optionalText } from "@/lib/validation";
+import { optionalText, readable } from "@/lib/validation";
 
 // The questions on the checks pages: the safeguarding lead, and the date insurance runs out.
 
@@ -47,7 +47,8 @@ export const safeguardingLeadSchema = z.object({
   safeguarding_lead_name: z
     .string("Enter the safeguarding lead's full name")
     .min(1, "Enter the safeguarding lead's full name")
-    .max(200, "Enter a shorter name, 200 characters or fewer"),
+    .max(200, "Enter a shorter name, 200 characters or fewer")
+    .refine(...readable("Enter the safeguarding lead's full name")),
   safeguarding_lead_email: z
     .string("Enter the safeguarding lead's email address")
     .min(1, "Enter the safeguarding lead's email address")

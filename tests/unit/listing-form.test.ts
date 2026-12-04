@@ -82,6 +82,7 @@ describe("the listing questions", () => {
   it.each([
     [undefined, "Enter a title for the listing"],
     ["", "Enter a title for the listing"],
+    ["\u200b\u200b\u200b\u200b", "Enter a title for the listing"],
     ["El", "Enter a longer title, at least 3 characters"],
     ["x".repeat(151), "Enter a shorter title, 150 characters or fewer"],
   ])("refuses the title %j", (title, message) => {

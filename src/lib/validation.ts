@@ -2,6 +2,22 @@ import { z } from "zod";
 
 // Checks shared by more than one form. Messages say what to do, in plain words.
 
+// Characters a page shows as nothing. The database counts a text made only of these, with
+// spaces, tabs and line breaks, as blank (private.is_blank), and refuses it where an answer
+// is needed. The forms count it the same way, so the problem is shown beside the box, in
+// the form's own words. A zero-width space, for one, gets past a plain "is it empty?".
+const INVISIBLE =
+  /[\s\u00a0\u00ad\u034f\u061c\u115f\u1160\u1680\u17b4\u17b5\u180b-\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\u3164\ufeff\uffa0]/g;
+
+export function isBlank(value: string | null | undefined): boolean {
+  return !value || value.replace(INVISIBLE, "") === "";
+}
+
+// A box that needs an answer a person can read.
+export function readable(message: string) {
+  return [(value: string) => !isBlank(value), message] as const;
+}
+
 export const emailField = z
   .string()
   .min(1, "Enter your email address")
@@ -11,7 +27,8 @@ export const emailField = z
 export const fullNameField = z
   .string()
   .min(1, "Enter your full name")
-  .max(200, "Enter a shorter name, 200 characters or fewer");
+  .max(200, "Enter a shorter name, 200 characters or fewer")
+  .refine(...readable("Enter your full name"));
 
 // Supabase Auth stores passwords with bcrypt, which ignores anything after 72 bytes.
 export const newPasswordField = z

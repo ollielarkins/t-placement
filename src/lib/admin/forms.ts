@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { dateField } from "@/lib/documents/forms";
 import { todayInLondon } from "@/lib/format";
+import { readable } from "@/lib/validation";
 
 // The questions on T-Placement's own pages.
 
@@ -13,7 +14,13 @@ export const reasonSchema = z.object({
   reason: z
     .string("Give a reason")
     .transform((reason) => reason.replace(/\r\n?/g, "\n"))
-    .pipe(z.string().min(1, "Give a reason").max(REASON_MAX, "Give a shorter reason, 1,000 characters or fewer")),
+    .pipe(
+      z
+        .string()
+        .min(1, "Give a reason")
+        .max(REASON_MAX, "Give a shorter reason, 1,000 characters or fewer")
+        .refine(...readable("Give a reason")),
+    ),
 });
 
 // The tick box on the verify form: the admin says they have done the checking.

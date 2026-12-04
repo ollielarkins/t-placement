@@ -50,6 +50,7 @@ describe("the reason for rejecting or suspending", () => {
   it("is needed", () => {
     expect(firstError(reasonSchema.safeParse({ reason: "" }))).toBe("Give a reason");
     expect(firstError(reasonSchema.safeParse({}))).toBe("Give a reason");
+    expect(firstError(reasonSchema.safeParse({ reason: "\u200b\ufeff" }))).toBe("Give a reason");
   });
 
   it("can be up to 1,000 characters, counting a line break as one", () => {

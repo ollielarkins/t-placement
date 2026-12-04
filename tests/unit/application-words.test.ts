@@ -142,6 +142,7 @@ describe("the reason an application was not successful", () => {
   it("is needed", () => {
     expect(errorFor(undefined)).toBe("Give the student a reason");
     expect(errorFor("")).toBe("Give the student a reason");
+    expect(errorFor("\u200b\u00a0")).toBe("Give the student a reason");
   });
 
   it("can be up to 1,000 characters, counting a line break as one", () => {

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { REGIONS } from "@/lib/format";
 import { PLACEMENT_PATTERNS, REMOTE_MODES } from "@/lib/labels";
 import type { Database } from "@/lib/supabase/database.types";
-import { normalisePostcode, optionalText } from "@/lib/validation";
+import { isBlank, normalisePostcode, optionalText } from "@/lib/validation";
 
 // The questions on the listing form. Creating a listing and changing one use the same form
 // and are checked the same way.
@@ -68,7 +68,7 @@ export function parseSubjects(text: string): string[] {
 
 const title = z.string("Enter a title for the listing").superRefine((value, context) => {
   const length = characters(value);
-  if (length === 0) context.addIssue({ code: "custom", message: "Enter a title for the listing" });
+  if (isBlank(value)) context.addIssue({ code: "custom", message: "Enter a title for the listing" });
   else if (length < TITLE_MIN) context.addIssue({ code: "custom", message: "Enter a longer title, at least 3 characters" });
   else if (length > TITLE_MAX) context.addIssue({ code: "custom", message: "Enter a shorter title, 150 characters or fewer" });
 });

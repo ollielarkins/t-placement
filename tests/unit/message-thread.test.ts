@@ -53,6 +53,7 @@ describe("a message", () => {
   it("has to say something", () => {
     expect(errorFor(undefined)).toBe("Write a message");
     expect(errorFor("")).toBe("Write a message");
+    expect(errorFor("\u200b\u200b")).toBe("Write a message");
   });
 
   it("can be up to 5,000 characters, as the database counts them", () => {

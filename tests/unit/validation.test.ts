@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   emailField,
   fullNameField,
+  isBlank,
   newPasswordField,
   normalisePostcode,
   optionalText,
@@ -11,6 +12,32 @@ import {
 
 const firstMessage = (result: { success: boolean; error?: { issues: { message: string }[] } }) =>
   result.success ? null : result.error?.issues[0]?.message;
+
+// Shows as nothing on a page, and gets past JavaScript's trim(): a zero-width space, a
+// no-break space, a byte order mark and a Hangul filler.
+const INVISIBLE = "\u200b \u00a0\ufeff\u3164\u200b";
+
+describe("text a person can read", () => {
+  it.each([
+    ["nothing", undefined],
+    ["null", null],
+    ["an empty answer", ""],
+    ["spaces, tabs and line breaks", " \t\r\n "],
+    ["a zero-width space", "\u200b"],
+    ["a mix of invisible characters", INVISIBLE],
+    ["a right-to-left mark and a word joiner", "\u200f\u2060"],
+  ])("counts %s as blank, as the database does", (_what, value) => {
+    expect(isBlank(value)).toBe(true);
+  });
+
+  it.each(["a", " a ", `${INVISIBLE}x`, "🔧", "٠", "名"])("counts %j as something to read", (value) => {
+    expect(isBlank(value)).toBe(false);
+  });
+
+  it("asks for a full name when the name cannot be read", () => {
+    expect(firstMessage(fullNameField.safeParse(INVISIBLE))).toBe("Enter your full name");
+  });
+});
 
 describe("email addresses", () => {
   it("accepts an ordinary address", () => {

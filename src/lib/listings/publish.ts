@@ -1,5 +1,6 @@
 import { formatDate } from "@/lib/format";
 import type { Database } from "@/lib/supabase/database.types";
+import { isBlank } from "@/lib/validation";
 import { characters } from "./form";
 
 // What a listing needs before it can go live.
@@ -32,8 +33,9 @@ export function databaseToday(now: Date = new Date()): string {
 }
 
 // The description's length as the database measures it: without the spaces and line breaks
-// at either end.
+// at either end, and none at all when nothing in it can be read.
 export function descriptionLength(description: string): number {
+  if (isBlank(description)) return 0;
   return characters(description.replace(/^[ \t\n\r]+|[ \t\n\r]+$/g, ""));
 }
 
@@ -64,7 +66,7 @@ export function publishChecks(
       detail: length === 0 ? "There is no description yet." : `The description has ${length} so far.`,
     },
     { key: "route", label: "A route", done: listing.route_id !== null },
-    { key: "postcode", label: "A postcode", done: Boolean(listing.postcode?.trim()) },
+    { key: "postcode", label: "A postcode", done: !isBlank(listing.postcode) },
     { key: "start_date", label: "A start date", done: listing.start_date !== null },
     {
       key: "closing_date",
@@ -95,7 +97,7 @@ export function liveListingErrors(
     errors.description = `A live listing needs a description of at least ${DESCRIPTION_MIN} characters`;
   }
   if (answers.route_id === null) errors.route_id = "A live listing needs a route";
-  if (!answers.postcode?.trim()) errors.postcode = "A live listing needs a postcode";
+  if (isBlank(answers.postcode)) errors.postcode = "A live listing needs a postcode";
   if (answers.start_date === null) errors.start_date = "A live listing needs a start date";
   if (answers.closing_date !== null && answers.closing_date < today && answers.closing_date !== previousClosingDate) {
     errors.closing_date = "Enter a closing date that has not passed, or leave it empty";
