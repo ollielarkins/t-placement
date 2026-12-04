@@ -432,6 +432,13 @@ export async function setPlacementStatus(
 
 // The student logs hours for one day (yesterday unless the test says otherwise). The
 // placement must be in progress. Returns the id of the hours entry.
+// The hours logged for one day, as the database holds them.
+export async function storedHours(hoursLogId: string): Promise<number> {
+  const { data, error } = await adminClient().from("hours_logs").select("hours").eq("id", hoursLogId).single();
+  if (error) throw new Error(`Could not read the hours: ${error.message}`);
+  return Number((data as { hours: number }).hours);
+}
+
 export async function logHours(
   student: Student,
   placementId: string,
@@ -474,8 +481,21 @@ export async function placeStudent(world: {
   await setApplicationStatus(world.employer, applicationId, "offered");
   const placementId = await acceptOffer(world.student, applicationId);
   if ((await placementStatus(placementId)) === "awaiting_approval") await decidePlacement(world.college, placementId);
+  await approvedDaysAgo(placementId, 365);
   if (world.start !== false) await setPlacementStatus(world.employer, placementId, "in_progress");
   return { listingId, applicationId, placementId };
+}
+
+// Hours can only be logged for days from the college's approval on, and tests log days in
+// the past. So the approval is moved back, as if the college had approved that long ago.
+export async function approvedDaysAgo(placementId: string, days: number) {
+  const when = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+  const { data, error } = await adminClient()
+    .from("placements")
+    .update({ college_decided_at: when })
+    .eq("id", placementId)
+    .select("id");
+  if (error || data?.length !== 1) throw new Error(`Could not move the approval back: ${error?.message ?? "no such placement"}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -492,12 +512,43 @@ export async function threadFor(about: { applicationId: string } | { placementId
   return (row as { id: string }).id;
 }
 
+// Many messages, written straight into the database a second apart, the last one just now.
+// The database refuses more than 10 a minute from one person, and a test of a long thread or
+// a long list of conversations needs more than that.
+export async function addManyMessages(messages: { from: Pick<Account, "id">; threadId: string; body: string }[]) {
+  const now = Date.now();
+  await done(
+    "Could not add the messages",
+    adminClient()
+      .from("messages")
+      .insert(
+        messages.map((message, index) => ({
+          thread_id: message.threadId,
+          sender_id: message.from.id,
+          body: message.body,
+          created_at: new Date(now - (messages.length - 1 - index) * 1000).toISOString(),
+        })),
+      ),
+  );
+}
+
 export async function sendMessage(from: Pick<Account, "email" | "password">, threadId: string, body: string) {
   const client = await actingAs(from);
   await done("Could not send the message", client.from("messages").insert({ thread_id: threadId, body }));
 }
 
 // Someone reports a concern about a placement or a listing they can see.
+// Many concerns from one person, written straight into the database: the database refuses
+// more than 20 in ten minutes from one account, and a test of paging needs more than that.
+export async function addManyConcerns(from: Pick<Account, "id">, bodies: string[]) {
+  await done(
+    "Could not add the concerns",
+    adminClient()
+      .from("reports")
+      .insert(bodies.map((body) => ({ raised_by: from.id, category: "other", body }))),
+  );
+}
+
 export async function reportConcern(
   from: Pick<Account, "email" | "password">,
   concern: {

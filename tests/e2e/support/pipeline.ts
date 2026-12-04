@@ -2,7 +2,15 @@ import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import { type Account, type Employer } from "./people";
 import { adminClient } from "./stack";
-import { actingAs, createPlatformAdmin, createVerifiedEmployer, daysFromToday, type College, type Student } from "./world";
+import {
+  actingAs,
+  createPlatformAdmin,
+  createVerifiedEmployer,
+  daysFromToday,
+  storedHours,
+  type College,
+  type Student,
+} from "./world";
 
 // Helpers for the tests of listings, applications, placements and messages.
 
@@ -76,7 +84,12 @@ export async function logSelfFoundPlacement(
 // the app's back (a colleague working at the same moment, for example).
 export async function reviewHours(actor: Pick<Account, "email" | "password">, hoursId: string, note?: string) {
   const client = await actingAs(actor);
-  const { error } = await client.rpc("review_hours", { p_hours_log_id: hoursId, p_confirm: note === undefined, p_note: note });
+  const { error } = await client.rpc("review_hours", {
+    p_hours_log_id: hoursId,
+    p_confirm: note === undefined,
+    p_note: note,
+    p_expected_hours: await storedHours(hoursId),
+  });
   if (error) throw new Error(`Could not review the hours: ${error.message}`);
 }
 

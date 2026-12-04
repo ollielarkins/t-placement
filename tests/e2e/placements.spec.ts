@@ -16,6 +16,7 @@ import {
 import {
   acceptOffer,
   applyTo,
+  approvedDaysAgo,
   createCollege,
   createStudent,
   decidePlacement,
@@ -82,6 +83,7 @@ test("a placement from the college's approval to complete", async ({ page }) => 
 
   // The college approves it. The employer confirms the student has started.
   await decidePlacement(college, placementId);
+  await approvedDaysAgo(placementId, 30);
   await page.reload();
   await expect(status.getByText("Approved, not started", { exact: true })).toBeVisible();
   await expect(status.getByText(/^Approved by the college on \d{1,2} [A-Z][a-z]+ \d{4} at \d{2}:\d{2}\.$/)).toBeVisible();
@@ -415,6 +417,7 @@ test("a placement the student arranged themselves has no listing or application 
 
   // Once the college approves, it runs like any other placement.
   await decidePlacement(college, placementId);
+  await approvedDaysAgo(placementId, 30);
   await page.reload();
   await statusCard(page).getByRole("button", { name: "Confirm the placement has started" }).click();
   await expect(page.getByRole("status")).toContainText("The placement has started.");

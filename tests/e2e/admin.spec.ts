@@ -27,6 +27,7 @@ import {
 } from "./support/trust";
 import {
   addDocument,
+  addManyConcerns,
   createCollege,
   createPlatformAdmin,
   createStudent,
@@ -469,8 +470,11 @@ test("concerns are shown 25 to a page", async ({ page }) => {
   const tpAdmin = await createPlatformAdmin();
   const reporter = await createAccount("concern-filler");
   const missing = 30 - (await countRows("reports"));
-  for (let made = 0; made < missing; made++) {
-    await reportConcern(reporter, { category: "other", body: `Test concern ${made + 1} with nothing attached.` });
+  if (missing > 0) {
+    await addManyConcerns(
+      reporter,
+      Array.from({ length: missing }, (_, made) => `Test concern ${made + 1} with nothing attached.`),
+    );
   }
   const tag = randomUUID().slice(0, 8);
   await reportConcern(reporter, { category: "other", body: `Not about a placement or a listing. ${tag}` });

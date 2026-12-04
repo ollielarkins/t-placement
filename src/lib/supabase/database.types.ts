@@ -607,7 +607,7 @@ isOneToOne: false
 { Args: { "p_organisation_id": string }; Returns: undefined
                            },
 "review_hours":
-{ Args: { "p_confirm": boolean,"p_hours_log_id": string,"p_note"?: string }; Returns: undefined
+{ Args: { "p_confirm": boolean,"p_expected_hours"?: number,"p_hours_log_id": string,"p_note"?: string }; Returns: undefined
                            },
 "set_application_status":
 { Args: { "p_application_id": string,"p_reason"?: string,"p_status": Database["public"]['Enums']["application_status"] }; Returns: undefined

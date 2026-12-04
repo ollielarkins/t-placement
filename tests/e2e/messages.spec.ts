@@ -13,6 +13,7 @@ import {
 } from "./support/pipeline";
 import {
   addColleague,
+  addManyMessages,
   applyTo,
   createCollege,
   createStudent,
@@ -198,9 +199,9 @@ test("a long thread shows the latest messages first, with the rest one link away
   const student = await createStudent(college);
   const applicationId = await applyTo(student, await publishListing(employer));
   const threadId = await threadFor({ applicationId });
-  for (let number = 1; number <= 53; number += 1) {
-    await sendMessage(student, threadId, `Message number ${number}.`);
-  }
+  await addManyMessages(
+    Array.from({ length: 53 }, (_, index) => ({ from: student, threadId, body: `Message number ${index + 1}.` })),
+  );
   await signIn(page, employer.email);
 
   await page.goto(`/employer/applications/${applicationId}`);

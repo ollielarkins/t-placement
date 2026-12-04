@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, type Browser, type Locator, type Page } from "@playwright/test";
 import { createAccountAt, createEmployer, signIn, type Account, type Employer } from "./people";
 import { adminClient } from "./stack";
-import { actingAs, addDocument, setSafeguardingLead, tinyPdf } from "./world";
+import { actingAs, addDocument, setSafeguardingLead, storedHours, tinyPdf } from "./world";
 
 // Helpers for the tests of checks and documents, the team pages and T-Placement's own
 // admin pages. Everything here is made up: no real files, people or organisations.
@@ -500,12 +500,18 @@ export async function resubmitOrganisation(employer: Pick<Employer, "email" | "p
   if (error) throw new Error(`Could not send the organisation for checking again: ${error.message}`);
 }
 
-// The employer confirms hours a student has logged.
+// The employer confirms a day's hours, as they stand: the database confirms only the hours
+// the page showed, so they are read first.
 export async function confirmHours(employer: Pick<Account, "email" | "password">, hoursLogId: string) {
   const client = await actingAs(employer);
-  const { error } = await client.rpc("review_hours", { p_hours_log_id: hoursLogId, p_confirm: true });
+  const { error } = await client.rpc("review_hours", {
+    p_hours_log_id: hoursLogId,
+    p_confirm: true,
+    p_expected_hours: await storedHours(hoursLogId),
+  });
   if (error) throw new Error(`Could not confirm the hours: ${error.message}`);
 }
+
 
 // An organisation as it is stored. The reason T-Placement gave for its status is kept in a
 // table of its own, read with it and given back as `status_note`.

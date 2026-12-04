@@ -6,6 +6,7 @@ import {
   cardTitled,
   checkDocument,
   checkStep,
+  createReadyEmployer,
   documentsOf,
   emptyFolder,
   expectNoAccess,
@@ -25,6 +26,7 @@ import {
   TEN_MB,
   textFileNamed,
   todayInUk,
+  uniqueName,
 } from "./support/trust";
 import {
   addColleague,
@@ -520,6 +522,32 @@ test("insurance that is about to run out, or has, is flagged at the top with wha
   await expect(page).toHaveURL(`${CHECKS}?notice=insurance-uploaded`);
   await expect(page.getByRole("main")).toContainText(`You uploaded a new certificate on ${inWords(todayInUk())}. It is waiting to be checked.`);
   await expect(insurance.getByText("Waiting for us to check", { exact: true })).toBeVisible();
+});
+
+test("a new name before we have verified an organisation means its documents are checked again", async ({ page }) => {
+  const tpAdmin = await createPlatformAdmin();
+  const { employer } = await createReadyEmployer("renamed-early", uniqueName("First Name Works"), tpAdmin);
+  await signIn(page, employer.email);
+  await page.goto(CHECKS);
+  await expect(checkStep(page, STEPS.insurance)).toContainText(`Checked on ${inWords(todayInUk())}`);
+
+  // The edit page says so before anything is saved.
+  await page.goto("/employer/organisation/edit");
+  await expect(page.getByText("A new name or number means we check your documents again")).toBeVisible();
+  // Saving the same name changes nothing.
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page).toHaveURL("/employer/organisation?notice=organisation-saved");
+  expect((await documentsOf(employer.organisationId)).every((document) => document.checked_at !== null)).toBe(true);
+
+  await page.goto("/employer/organisation/edit");
+  await page.getByLabel("Organisation name").fill(uniqueName("Second Name Works"));
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page).toHaveURL("/employer/organisation?notice=organisation-saved");
+  expect((await documentsOf(employer.organisationId)).every((document) => document.checked_at === null)).toBe(true);
+  await page.goto(CHECKS);
+  for (const step of [STEPS.insurance, STEPS.riskAssessment]) {
+    await expect(checkStep(page, step)).toContainText("Waiting to be checked");
+  }
 });
 
 test("once we have verified an organisation its name and numbers are fixed", async ({ page }) => {

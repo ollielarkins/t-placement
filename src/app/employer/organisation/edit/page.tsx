@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { forbidden, notFound } from "next/navigation";
 import { OrganisationFields } from "@/components/organisation-fields";
 import { ButtonLink } from "@/components/ui/button";
-import { Card, Details, PageHeader } from "@/components/ui/display";
+import { Card, Details, Notice, PageHeader } from "@/components/ui/display";
 import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { requireEmployer } from "@/lib/auth/session";
 import { getEmployerOrganisation } from "@/lib/employer/organisation";
@@ -44,7 +44,16 @@ export default async function EditOrganisationPage() {
               .
             </p>
           </div>
-        ) : null}
+        ) : (
+          // While we have not verified an organisation, a new name or number means its
+          // documents have to be checked again: the database clears our checks.
+          <div className="mb-6">
+            <Notice title="A new name or number means we check your documents again">
+              If you change your organisation&apos;s name, Companies House number or charity number, any documents we
+              have checked go back to waiting for us to check them.
+            </Notice>
+          </div>
+        )}
         <ActionForm
           action={saveOrganisation}
           values={{
