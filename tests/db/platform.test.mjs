@@ -249,12 +249,14 @@ test('only the student\'s own college can approve, and nothing starts before it 
 });
 
 test('hours: the student logs, the employer confirms, completion needs the full target', async () => {
+  // Hours count from the day the college approved the placement: here, some weeks ago.
+  await asOwner((q) => q("update public.placements set college_decided_at = now() - interval '40 days' where id = $1", [id.placement]));
   await assert.rejects(rpc(id.studentA, 'log_hours', { p_placement_id: id.placement, p_work_date: daysFromToday(1), p_hours: 7 }), /future/);
   const log = await rpc(id.studentA, 'log_hours', { p_placement_id: id.placement, p_work_date: daysFromToday(-1), p_hours: 7.5 });
 
   await assert.rejects(rpc(id.studentA, 'review_hours', { p_hours_log_id: log, p_confirm: true }), /Only the employer/);
   await assert.rejects(rpc(id.employerUser, 'review_hours', { p_hours_log_id: log, p_confirm: false }), /checking/);
-  await rpc(id.employerUser, 'review_hours', { p_hours_log_id: log, p_confirm: true });
+  await rpc(id.employerUser, 'review_hours', { p_hours_log_id: log, p_confirm: true, p_expected_hours: 7.5 });
   await assert.rejects(rpc(id.studentA, 'log_hours', { p_placement_id: id.placement, p_work_date: daysFromToday(-1), p_hours: 8 }), /already confirmed/);
 
   await assert.rejects(rpc(id.employerUser, 'set_placement_status', { p_placement_id: id.placement, p_status: 'complete' }), /7\.50 of 315/);
@@ -279,8 +281,9 @@ test('self-found placements go through the same approval, and the college confir
 
   await rpc(id.staffX, 'decide_placement', { p_placement_id: id.selfFound, p_approve: true });
   await rpc(id.staffX, 'set_placement_status', { p_placement_id: id.selfFound, p_status: 'in_progress' });
+  await asOwner((q) => q("update public.placements set college_decided_at = now() - interval '5 days' where id = $1", [id.selfFound]));
   const log = await rpc(id.studentB, 'log_hours', { p_placement_id: id.selfFound, p_work_date: daysFromToday(-2), p_hours: 6 });
-  await rpc(id.staffX, 'review_hours', { p_hours_log_id: log, p_confirm: true });
+  await rpc(id.staffX, 'review_hours', { p_hours_log_id: log, p_confirm: true, p_expected_hours: 6 });
   await assert.rejects(
     rpc(id.studentB, 'log_self_found_placement', {
       p_role_title: 'Second job', p_start_date: daysFromToday(0), p_end_date: daysFromToday(5),
