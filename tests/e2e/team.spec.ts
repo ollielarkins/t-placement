@@ -24,7 +24,7 @@ import {
   waitingInvitationsOf,
 } from "./support/trust";
 import { sharedAdmin, verifiedEmployer } from "./support/pipeline";
-import { addColleague, setOrganisationStatus, verifyEmployer } from "./support/world";
+import { addColleague, deleteAccount, setOrganisationStatus, verifyEmployer } from "./support/world";
 
 // The team page: who is in an employer's organisation, and what its admins can do about
 // it. These stories follow an admin inviting, cancelling, changing roles and removing, and
@@ -532,6 +532,27 @@ test("a member who is not an admin sees the team and can change nothing", async 
     await page.goto(TEAM + path);
     await expectNoAccess(page);
   }
+});
+
+test("a member whose organisation has lost its only admin is told who can put that right", async ({ page }) => {
+  const employer = await verifiedEmployer("team-no-admin");
+  const plain = await addColleague(employer, "no-admin-member");
+  // T-Placement deletes the only admin's account. The organisation and its member stay.
+  await deleteAccount(employer);
+
+  await signIn(page, plain.email);
+  await page.goto(TEAM);
+  await expect(personRow(page, plain.email)).toContainText("Robin Colleague (you)");
+  await expect(personRow(page, employer.email)).toHaveCount(0);
+  await expect(page.getByText("Only your organisation's admins can invite people, change roles and remove people")).toBeVisible();
+  await expect(page.getByText(/has no admin at the moment/)).toHaveText(
+    "Test Engineering Ltd has no admin at the moment. Email contact@tplacement.co.uk and we will invite one.",
+  );
+  await expect(page.getByRole("main").getByRole("link")).toHaveText(["contact@tplacement.co.uk", "Leave this organisation"]);
+  await expect(page.getByRole("main").getByRole("link", { name: "contact@tplacement.co.uk" })).toHaveAttribute(
+    "href",
+    "mailto:contact@tplacement.co.uk",
+  );
 });
 
 test("someone who stops being an admin while a form is open is refused when they send it", async ({ page }) => {

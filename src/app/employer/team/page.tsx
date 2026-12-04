@@ -15,7 +15,7 @@ import { MEMBERSHIP_ROLES } from "@/lib/labels";
 import { hasExpired, invitationLink, sendInstruction, whyCannotInvite } from "@/lib/team/invitations";
 import { cancelInvitationHref, changeRoleHref, leaveOrganisationHref, removeMemberHref, teamHref } from "@/lib/team/links";
 import { TEAM_NOTICES } from "@/lib/team/notices";
-import { listInvitations, listMembers, MEMBERS_PER_PAGE } from "@/lib/team/queries";
+import { adminsUpToTwo, listInvitations, listMembers, MEMBERS_PER_PAGE } from "@/lib/team/queries";
 import { ROLE_HINTS, ROLES } from "@/lib/team/roles";
 import { inviteSomeone } from "./actions";
 
@@ -31,10 +31,13 @@ const ROLE_CHOICES = ROLES.map((role) => [role, MEMBERSHIP_ROLES[role], ROLE_HIN
 export default async function TeamPage({ searchParams }: PageProps<"/employer/team">) {
   const [{ user, organisation, isOrganisationAdmin }, query] = await Promise.all([requireEmployer(), searchParams]);
   const page = pageNumber(query.page);
-  const [{ members, total }, invitations] = await Promise.all([
+  const [{ members, total }, invitations, admins] = await Promise.all([
     listMembers(organisation.id, page),
     // Only admins can read invitations. Nobody else is shown that part of the page.
     isOrganisationAdmin ? listInvitations(organisation.id) : Promise.resolve([]),
+    // An organisation is left with no admin when its only admin's account is deleted.
+    // Its members are then told who can put that right.
+    isOrganisationAdmin ? Promise.resolve(1) : adminsUpToTwo(organisation.id),
   ]);
   // A page number past the end of the list (an old link, or the list got shorter).
   if (members.length === 0 && page > 1) redirect(teamHref());
@@ -194,7 +197,17 @@ export default async function TeamPage({ searchParams }: PageProps<"/employer/te
         </>
       ) : (
         <div className="mt-8">
-          <Notice title="Only your organisation's admins can invite people, change roles and remove people" />
+          <Notice title="Only your organisation's admins can invite people, change roles and remove people">
+            {admins === 0 ? (
+              <p>
+                {organisation.name} has no admin at the moment. Email{" "}
+                <a href="mailto:contact@tplacement.co.uk" className="font-semibold underline underline-offset-4">
+                  contact@tplacement.co.uk
+                </a>{" "}
+                and we will invite one.
+              </p>
+            ) : null}
+          </Notice>
         </div>
       )}
 
