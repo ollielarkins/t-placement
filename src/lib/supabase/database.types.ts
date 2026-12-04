@@ -551,6 +551,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"thread_writers": {
+                  Row: {
+                    "full_name": string | null,"thread_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "full_name"?: string | null,"thread_id": string,"user_id": string
+                  }
+                  Update: {
+                    "full_name"?: string | null,"thread_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "thread_writers_thread_id_fkey"
+      columns: ["thread_id"]
+isOneToOne: false
+      referencedRelation: "message_threads"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "thread_writers_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 }
           }
           Views: {
