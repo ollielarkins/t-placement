@@ -19,14 +19,14 @@ test("finding a conversation and answering it with no JavaScript", async ({ page
   await expect(page).toHaveURL("/employer");
 
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Messages" }).click();
-  const rows = page.getByRole("table", { name: "Conversations" }).locator("tbody tr");
+  const rows = page.getByRole("list", { name: "Conversations" }).getByRole("listitem");
   await expect(rows).toHaveCount(1);
-  await expect(rows.locator("td").nth(1)).toHaveText("Placement: Workshop assistant");
-  await expect(rows.locator("td").nth(2)).toContainText("Alex Student, student on ");
-  await expect(rows.locator("td").nth(2)).toContainText("Which entrance should I use?");
+  await expect(rows.getByRole("link")).toHaveText(/^Alex Student\s*Placement: Workshop assistant$/);
+  await expect(rows).toContainText("Alex Student, student on ");
+  await expect(rows).toContainText("Which entrance should I use?");
 
   // The row leads to the thread, where the answer is written.
-  await rows.getByRole("link", { name: "Alex Student" }).click();
+  await rows.getByRole("link", { name: "Alex Student Placement: Workshop assistant" }).click();
   await expect(page).toHaveURL(`/employer/placements/${placementId}#messages`);
   const thread = cardCalled(page, /^Messages with/);
   await thread.getByLabel("Your message").fill("The staff entrance on Mill Lane.\nRing the bell.");
@@ -36,6 +36,6 @@ test("finding a conversation and answering it with no JavaScript", async ({ page
   // Back on the list, the conversation shows the answer.
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Messages" }).click();
   await expect(rows).toHaveCount(1);
-  await expect(rows.locator("td").nth(2)).toContainText("Sam Tester (you) on ");
-  await expect(rows.locator("td").nth(2)).toContainText("The staff entrance on Mill Lane. …");
+  await expect(rows).toContainText("Sam Tester (you) on ");
+  await expect(rows).toContainText("The staff entrance on Mill Lane. …");
 });

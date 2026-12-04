@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { EmptyState, PageHeader, Table, Td, TextLink } from "@/components/ui/display";
+import Link from "next/link";
+import { EmptyState, PageHeader, TextLink } from "@/components/ui/display";
 import { applicationsLink } from "@/lib/applications/links";
 import { requireEmployer } from "@/lib/auth/session";
 import { formatDateTime } from "@/lib/format";
@@ -38,18 +39,23 @@ export default async function MessagesPage() {
               from its application or its placement.
             </p>
           ) : null}
-          <Table caption="Conversations" head={["Student", "About", "Last message"]}>
+          {/* A list, not a table: on a phone each conversation stacks, and the words of the
+              last message keep the width of the screen. */}
+          <ul role="list" aria-label="Conversations" className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-white">
             {threads.map((thread) => (
-              <tr key={thread.id}>
-                <Td>
-                  <TextLink href={thread.href}>
-                    {thread.student.name}
-                    {/* A student can have two conversations: one about their application, one about their placement. */}
-                    <span className="sr-only"> ({aboutThread(thread.about)})</span>
-                  </TextLink>
-                </Td>
-                <Td className="break-words">{aboutThread(thread.about)}</Td>
-                <Td>
+              <li key={thread.id} className="px-4 py-4 text-sm sm:grid sm:grid-cols-3 sm:gap-6 sm:px-6">
+                {/* One link for the student and what the conversation is about: a student can
+                    have two conversations, one about their application and one about their
+                    placement, and the link has to say which. */}
+                <p>
+                  <Link href={thread.href} className="group block">
+                    <span className="font-semibold text-teal-dark underline underline-offset-4 group-hover:text-navy">
+                      {thread.student.name}
+                    </span>
+                    <span className="mt-1 block break-words text-charcoal">{aboutThread(thread.about)}</span>
+                  </Link>
+                </p>
+                <div className="mt-3 sm:col-span-2 sm:mt-0">
                   <p>
                     <span className="font-semibold text-navy">{thread.last.author}</span>
                     <span className="text-muted">
@@ -57,13 +63,13 @@ export default async function MessagesPage() {
                       on <time dateTime={thread.last.sentAt}>{formatDateTime(thread.last.sentAt)}</time>
                     </span>
                   </p>
-                  <p className="mt-1 max-w-prose break-words">
+                  <p className="mt-1 break-words">
                     {thread.last.firstLine === "" ? <span className="text-muted">No words in this message</span> : thread.last.firstLine}
                   </p>
-                </Td>
-              </tr>
+                </div>
+              </li>
             ))}
-          </Table>
+          </ul>
         </>
       )}
     </>

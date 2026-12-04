@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./support/people";
 import { expectSentToSignIn, manyMessages, notificationsFor, sharedAdmin, verifiedEmployer } from "./support/pipeline";
 import {
@@ -15,8 +15,11 @@ import {
 // The messages page: the organisation's conversations, the most recently active first.
 
 const SENT = String.raw`\d{1,2} [A-Z][a-z]+ \d{4} at \d{2}:\d{2}`;
-// The last cell of a row: who wrote the last message, when, and how it begins.
-const last = (author: string, words: string) => new RegExp(`^${author} on ${SENT}\\s*${words}$`);
+// One conversation in the list: the student, what it is about, who wrote the last message,
+// when, and how it begins.
+const conversation = (student: string, about: string, author: string, words: string) =>
+  new RegExp(`^${student}\\s*${about}\\s*${author} on ${SENT}\\s*${words}$`);
+const conversations = (page: Page) => page.getByRole("list", { name: "Conversations" }).getByRole("listitem");
 
 test("conversations are listed with the most recently active first, each leading to its thread", async ({ page }) => {
   test.setTimeout(90_000);
@@ -56,36 +59,32 @@ test("conversations are listed with the most recently active first, each leading
   await expect(page).toHaveURL("/employer/messages");
   await expect(page.getByRole("heading", { name: "Messages", level: 1 })).toBeVisible();
 
-  const rows = page.getByRole("table", { name: "Conversations" }).locator("tbody tr");
+  const rows = conversations(page);
   await expect(rows).toHaveCount(5);
-  await expect(rows.nth(0).locator("td")).toHaveText([
-    "Eli Student (Application: Workshop assistant)",
-    "Application: Workshop assistant",
-    last("Pat Admin, T-Placement", String.raw`We are here if you need us\.`),
+  await expect(rows).toHaveText([
+    conversation("Eli Student", "Application: Workshop assistant", "Pat Admin, T-Placement", String.raw`We are here if you need us\.`),
+    // A long line is cut at the end of a word.
+    conversation(
+      "Dana Student",
+      "Application: Workshop assistant",
+      "Robin Colleague",
+      `Please bring ${"your boots and ".repeat(6)}your boots and…`,
+    ),
+    conversation(
+      "Billie Student",
+      "Placement: Site engineer placement",
+      "Chris College, college staff",
+      String.raw`Thank you\. I have seen Billie's hours too\.`,
+    ),
+    // The reader's own message.
+    conversation("Billie Student", "Application: Site engineer placement", String.raw`Sam Tester \(you\)`, ".*"),
+    // Only the first line of a message, with a sign that it goes on.
+    conversation("Alex Student", "Application: Workshop assistant", "Alex Student, student", String.raw`What time should I arrive\? …`),
   ]);
-  // A long line is cut at the end of a word.
-  await expect(rows.nth(1).locator("td")).toHaveText([
-    "Dana Student (Application: Workshop assistant)",
-    "Application: Workshop assistant",
-    last("Robin Colleague", `Please bring ${"your boots and ".repeat(6)}your boots and…`),
-  ]);
-  await expect(rows.nth(2).locator("td")).toHaveText([
-    "Billie Student (Placement: Site engineer placement)",
-    "Placement: Site engineer placement",
-    last("Chris College, college staff", String.raw`Thank you\. I have seen Billie's hours too\.`),
-  ]);
-  // The reader's own message, and anything that looks like HTML shown as the text it is.
-  await expect(rows.nth(3).locator("td").nth(0)).toHaveText("Billie Student (Application: Site engineer placement)");
-  await expect(rows.nth(3).locator("td").nth(2)).toContainText("Sam Tester (you) on ");
-  await expect(rows.nth(3).locator("td").nth(2)).toContainText(markup);
-  await expect(page.locator("td b, td script")).toHaveCount(0);
+  // Anything that looks like HTML is shown as the text it is.
+  await expect(rows.nth(3)).toContainText(markup);
+  await expect(rows.locator("b, script")).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as { injected?: boolean }).injected)).toBeUndefined();
-  // Only the first line of a message, with a sign that it goes on.
-  await expect(rows.nth(4).locator("td")).toHaveText([
-    "Alex Student (Application: Workshop assistant)",
-    "Application: Workshop assistant",
-    last("Alex Student, student", String.raw`What time should I arrive\? …`),
-  ]);
   await expect(page.getByText("Casey Student")).toHaveCount(0);
   await expect(page.getByText(/Showing the \d+ conversations/)).toHaveCount(0);
 
@@ -93,11 +92,11 @@ test("conversations are listed with the most recently active first, each leading
   expect(await notificationsFor(employer.id, "message_received")).toEqual(before);
 
   // Each row leads to the thread, on the application's page or the placement's.
-  await page.getByRole("link", { name: "Billie Student (Placement: Site engineer placement)" }).click();
+  await page.getByRole("link", { name: "Billie Student Placement: Site engineer placement" }).click();
   await expect(page).toHaveURL(`/employer/placements/${placed.placementId}#messages`);
   await expect(page.getByRole("heading", { name: "Messages with Billie Student" })).toBeInViewport();
   await page.goBack();
-  await page.getByRole("link", { name: "Alex Student (Application: Workshop assistant)" }).click();
+  await page.getByRole("link", { name: "Alex Student Application: Workshop assistant" }).click();
   await expect(page).toHaveURL(`/employer/applications/${alexApplication}#messages`);
   await expect(page.getByRole("heading", { name: "Messages with Alex Student" })).toBeInViewport();
   expect(await notificationsFor(employer.id, "message_received")).toEqual(before);
@@ -106,8 +105,10 @@ test("conversations are listed with the most recently active first, each leading
   await sendMessage(alex, alexThread, "Thank you, see you on Monday.");
   await page.goto("/employer/messages");
   await expect(rows).toHaveCount(5);
-  await expect(rows.nth(0).locator("td").nth(2)).toHaveText(last("Alex Student, student", String.raw`Thank you, see you on Monday\.`));
-  await expect(rows.nth(1).locator("td").nth(0)).toHaveText("Eli Student (Application: Workshop assistant)");
+  await expect(rows.nth(0)).toHaveText(
+    conversation("Alex Student", "Application: Workshop assistant", "Alex Student, student", String.raw`Thank you, see you on Monday\.`),
+  );
+  await expect(rows.nth(1)).toContainText("Eli Student");
 });
 
 test("only the 50 most recently active conversations are listed, and the page says so", async ({ page }) => {
@@ -130,8 +131,8 @@ test("only the 50 most recently active conversations are listed, and the page sa
 
   await signIn(page, employer.email);
   await page.goto("/employer/messages");
-  const rows = page.getByRole("table", { name: "Conversations" }).locator("tbody tr");
-  const lastWords = (row: number) => rows.nth(row).locator("td").nth(2);
+  const rows = conversations(page);
+  const lastWords = (row: number) => rows.nth(row);
   await expect(rows).toHaveCount(50);
   await expect(
     page.getByText(
@@ -173,7 +174,9 @@ test("an organisation sees only its own conversations, and each member sees whic
   const student = await createStudent(college, "Alex Student");
   const applicationId = await applyTo(student, await publishListing(employer, { title: "Workshop assistant" }));
   await sendMessage(employer, await threadFor({ applicationId }), "Please come to reception for 9 o'clock.");
-  const rows = page.getByRole("table", { name: "Conversations" }).locator("tbody tr");
+  const rows = conversations(page);
+  const about = ["Alex Student", "Application: Workshop assistant"] as const;
+  const words = String.raw`Please come to reception for 9 o'clock\.`;
 
   // Another employer has nothing to see, and is told where conversations come from.
   await signIn(page, outsider.email);
@@ -183,7 +186,7 @@ test("an organisation sees only its own conversations, and each member sees whic
   await expect(page.getByRole("link", { name: "See your applications" })).toHaveAttribute("href", "/employer/applications");
   await expect(page.getByRole("link", { name: "See your placements" })).toHaveAttribute("href", "/employer/placements");
   await expect(page.getByText("Alex Student")).toHaveCount(0);
-  await expect(page.getByRole("table")).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Conversations" })).toHaveCount(0);
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/sign-in/);
 
@@ -191,8 +194,8 @@ test("an organisation sees only its own conversations, and each member sees whic
   await signIn(page, colleague.email);
   await page.goto("/employer/messages");
   await expect(rows).toHaveCount(1);
-  await expect(rows.locator("td").nth(2)).toHaveText(last("Sam Tester", String.raw`Please come to reception for 9 o'clock\.`));
-  await page.getByRole("link", { name: "Alex Student (Application: Workshop assistant)" }).click();
+  await expect(rows).toHaveText([conversation(...about, "Sam Tester", words)]);
+  await page.getByRole("link", { name: "Alex Student Application: Workshop assistant" }).click();
   await expect(page).toHaveURL(`/employer/applications/${applicationId}#messages`);
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/sign-in/);
@@ -200,7 +203,7 @@ test("an organisation sees only its own conversations, and each member sees whic
   // The person who wrote them sees "(you)".
   await signIn(page, employer.email);
   await page.goto("/employer/messages");
-  await expect(rows.locator("td").nth(2)).toHaveText(last(String.raw`Sam Tester \(you\)`, String.raw`Please come to reception for 9 o'clock\.`));
+  await expect(rows).toHaveText([conversation(...about, String.raw`Sam Tester \(you\)`, words)]);
 });
 
 test("the messages page is for signed-in employers only", async ({ page }) => {
