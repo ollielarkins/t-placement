@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { forbidden, notFound } from "next/navigation";
 import { OrganisationFields } from "@/components/organisation-fields";
 import { ButtonLink } from "@/components/ui/button";
-import { Card, Notice, PageHeader } from "@/components/ui/display";
+import { Card, Details, PageHeader } from "@/components/ui/display";
 import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { requireEmployer } from "@/lib/auth/session";
 import { getEmployerOrganisation } from "@/lib/employer/organisation";
@@ -25,10 +25,24 @@ export default async function EditOrganisationPage() {
       />
       <Card className="max-w-2xl">
         {locked ? (
-          <div className="mb-6">
-            <Notice title="Your organisation's name and registration numbers are fixed">
-              We verified your organisation with them. To change them, email contact@tplacement.co.uk.
-            </Notice>
+          // Shown as text, not as boxes, and not sent with the form: once we have checked an
+          // organisation the database refuses a change to any of these three.
+          <div className="mb-6 rounded-md border border-line bg-offwhite px-4 py-3">
+            <h2 className="text-base font-semibold">Details we have checked</h2>
+            <Details
+              rows={[
+                ["Organisation name", organisation.name],
+                ["Companies House number", organisation.employer?.companies_house_number],
+                ["Registered charity number", organisation.employer?.charity_number],
+              ]}
+            />
+            <p className="mt-2 text-sm">
+              You cannot change these here because we checked your organisation with them. To change one, email{" "}
+              <a href="mailto:contact@tplacement.co.uk" className="font-semibold text-teal-dark underline underline-offset-4">
+                contact@tplacement.co.uk
+              </a>
+              .
+            </p>
           </div>
         ) : null}
         <ActionForm

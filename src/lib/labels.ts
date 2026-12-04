@@ -75,9 +75,83 @@ export const VERIFICATION_STATUS_BADGE: Labels<Enums["verification_status"]> = {
   suspended: { label: "Suspended", tone: "error" },
 };
 
+// The same statuses as short names, for the tabs on T-Placement's queue of employers.
+export const VERIFICATION_QUEUE_TABS: Record<Enums["verification_status"], string> = {
+  pending: "Waiting",
+  verified: "Verified",
+  rejected: "Not verified",
+  suspended: "Suspended",
+};
+
+// The steps an employer goes through before we verify it (src/lib/documents/checklist.ts),
+// in the words the employer sees.
+export const CHECK_STEP_STATUS: Labels<"done" | "waiting" | "todo" | "recommended"> = {
+  done: { label: "Done", tone: "success" },
+  waiting: { label: "Waiting for us to check", tone: "info" },
+  todo: { label: "To do", tone: "warning" },
+  recommended: { label: "Recommended", tone: "neutral" },
+};
+
+// What an employer has given us so far, in the words T-Placement's own staff see
+// (src/lib/admin/provided.ts).
+export const PROVIDED_STATUS: Labels<"given" | "checked" | "to_check" | "expired" | "missing"> = {
+  given: { label: "Given", tone: "success" },
+  checked: { label: "Checked", tone: "success" },
+  to_check: { label: "To check", tone: "warning" },
+  expired: { label: "Expired", tone: "error" },
+  missing: { label: "Not given", tone: "neutral" },
+};
+
+// One uploaded document. Pages add the date: "Checked on 3 December 2026".
+export const DOCUMENT_STATUS: Labels<"waiting" | "checked" | "expired"> = {
+  waiting: { label: "Waiting to be checked", tone: "warning" },
+  checked: { label: "Checked", tone: "success" },
+  expired: { label: "Expired", tone: "error" },
+};
+
+export const REPORT_STATUS: Labels<Enums["report_status"]> = {
+  open: { label: "Open", tone: "warning" },
+  investigating: { label: "Being looked into", tone: "info" },
+  closed: { label: "Closed", tone: "neutral" },
+};
+
+// The kinds of account, for saying who someone is on T-Placement's own pages.
+export const USER_ROLES: Record<Enums["user_role"], string> = {
+  student: "Student",
+  employer: "Employer",
+  college: "College staff",
+  dfe: "Department for Education",
+  admin: "T-Placement",
+};
+
+// The same kinds of account inside a sentence: "This account is already set up as a student".
+export const USER_ROLE_IN_A_SENTENCE: Record<Enums["user_role"], string> = {
+  student: "a student",
+  employer: "an employer",
+  college: "college staff",
+  dfe: "Department for Education staff",
+  admin: "T-Placement staff",
+};
+
 export const MEMBERSHIP_ROLES: Record<Enums["membership_role"], string> = {
   admin: "Admin",
   member: "Member",
+};
+
+// The same roles inside a sentence: "You will join as a member".
+export const MEMBERSHIP_ROLE_IN_A_SENTENCE: Record<Enums["membership_role"], string> = {
+  admin: "an admin",
+  member: "a member",
+};
+
+// The categories of a concern inside a sentence: "a concern about health and safety".
+// (REPORT_CATEGORIES, further down, has them as the choices on a form.)
+export const REPORT_CATEGORIES_IN_A_SENTENCE: Record<Enums["report_category"], string> = {
+  safeguarding: "safeguarding",
+  conduct: "behaviour or conduct",
+  health_and_safety: "health and safety",
+  listing: "a listing",
+  other: "something else",
 };
 
 export const DOCUMENT_KINDS: Record<Enums["document_kind"], string> = {

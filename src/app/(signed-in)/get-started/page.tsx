@@ -5,24 +5,44 @@ import { OrganisationFields } from "@/components/organisation-fields";
 import { Card, Notice, PageHeader } from "@/components/ui/display";
 import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { getMembership, getProfile, homeFor, requireUser } from "@/lib/auth/session";
+import { waitingLead } from "@/lib/team/joining";
+import { listMyInvitations } from "@/lib/team/queries";
 import { createOrganisation } from "./actions";
+import { WaitingInvitations } from "./invitations";
 
-export const metadata: Metadata = { title: "Set up your organisation" };
+// One title for both things the page can be: joining an organisation, or setting one up.
+export const metadata: Metadata = { title: "Get started" };
 
-// For someone who has an account but no organisation yet.
+// For someone who has an account but no organisation yet. They either join one they have
+// been invited to, or set up a new one.
 export default async function GetStartedPage({ searchParams }: PageProps<"/get-started">) {
   await requireUser();
   const [profile, membership, { notice }] = await Promise.all([getProfile(), getMembership(), searchParams]);
   const home = homeFor(profile?.role ?? null, Boolean(membership));
   if (home !== "/get-started") redirect(home);
 
+  const { invitations, more } = await listMyInvitations();
+  const invited = invitations.length > 0;
+
   return (
     <>
       <FlashNotice notice={notice} />
-      <PageHeader
-        title="Set up your organisation"
-        lead="Tell us about the organisation that will offer placements. You will be its first admin and can invite colleagues afterwards."
-      />
+      {invited ? (
+        <>
+          <PageHeader title="Join your organisation" lead={waitingLead(invitations.length, more)} />
+          <WaitingInvitations invitations={invitations} more={more} />
+          <h2 className="text-xl font-semibold">Or set up a new organisation</h2>
+          <p className="mb-6 mt-2 max-w-2xl text-sm text-muted">
+            Only do this if the organisation you work for has not invited you. You will be its first admin and can
+            invite colleagues afterwards.
+          </p>
+        </>
+      ) : (
+        <PageHeader
+          title="Set up your organisation"
+          lead="Tell us about the organisation that will offer placements. You will be its first admin and can invite colleagues afterwards."
+        />
+      )}
       <div className="grid gap-8 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <ActionForm action={createOrganisation}>
