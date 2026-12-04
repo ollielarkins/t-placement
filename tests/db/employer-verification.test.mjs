@@ -265,10 +265,14 @@ test('only a rejected organisation can be resubmitted, and only by its own admin
   await verifyEmployer(verified.user, verified.org, id.admin);
   await assert.rejects(resubmit(verified.user, verified.org), notRejected);
 
-  // Organisation B is rejected. Nobody but its admin can resubmit it.
+  // Organisation B is rejected. Nobody but its admin can resubmit it. Someone outside it is
+  // not told that it exists (one-answer.test.mjs).
   const colleague = await joinOrganisation('verify-b-colleague@example.test', id.orgB, 'member');
-  for (const [who, user] of Object.entries({ 'a plain member': colleague, 'another employer': id.userA, 'college staff': id.staff, 'a student': id.student, 'a T-Placement admin': id.admin })) {
+  for (const [who, user] of Object.entries({ 'a plain member': colleague, 'a T-Placement admin': id.admin })) {
     await assert.rejects(resubmit(user, id.orgB), refused('42501', /^Only organisation admins can do that\.$/), who);
+  }
+  for (const [who, user] of Object.entries({ 'another employer': id.userA, 'college staff': id.staff, 'a student': id.student })) {
+    await assert.rejects(resubmit(user, id.orgB), refused('P0001', /^Organisation not found\.$/), who);
   }
   await assert.rejects(resubmit(null, id.orgB), /permission denied/);
   await assert.rejects(resubmit(id.userB, randomUUID()), refused('P0001', /Organisation not found/));
