@@ -16,7 +16,7 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   rows, ownerRows, rpc, makeAdmin, makeCollege, makeCollegeStaff, makeStudent, makeVerifiedEmployer,
-  joinOrganisation, makeLiveListing, placeStudent, threadOf, forgetLimits, todayIso,
+  joinOrganisation, makeLiveListing, placeStudent, threadOf, forgetLimits, todayIso, raiseConcern,
 } from './helpers.mjs';
 
 const id = {};
@@ -27,12 +27,7 @@ const one = async (text, params) => (await ownerRows(text, params))[0];
 const exists = async (table, rowId) => (await ownerRows(`select 1 from public.${table} where id = $1`, [rowId])).length === 1;
 const say = async (userId, thread, body) =>
   (await rows(userId, 'insert into public.messages (thread_id, body) values ($1, $2) returning id', [thread, body]))[0].id;
-const raise = async (userId, report) => {
-  const columns = Object.keys(report);
-  return (await rows(userId,
-    `insert into public.reports (${columns.join(', ')}) values (${columns.map((_, i) => `$${i + 1}`).join(', ')}) returning id`,
-    Object.values(report)))[0].id;
-};
+const raise = raiseConcern;
 
 before(async () => {
   id.admin = await makeAdmin('erase-admin@example.test');
@@ -112,7 +107,7 @@ test('a student can be deleted: what is theirs goes, the concerns stay', async (
     { raised_by: null, placement_id: null, about_user_id: null });
   assert.deepEqual(await one('select raised_by, about_user_id, status from public.reports where id = $1', [id.bossConcern]),
     { raised_by: id.boss, about_user_id: null, status: 'investigating' });
-  const seen = await rows(id.admin, 'select id from public.reports where id = any($1) order by id', [[id.studentConcern, id.bossConcern]]);
+  const seen = await rows(id.admin, 'select id from public.concerns() where id = any($1) order by id', [[id.studentConcern, id.bossConcern]]);
   assert.equal(seen.length, 2);
 });
 

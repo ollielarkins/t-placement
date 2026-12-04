@@ -1,30 +1,26 @@
 // Concerns (the reports table): who can read one, and that the person it is about never can.
+// Concerns are read through public.concerns() and the audit log through
+// public.audit_entries(): nobody signed in selects from either table (concern-counts.test.mjs).
 
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  rows, ownerRows,
+  rows, ownerRows, raiseConcern,
   makeAdmin, makeCollege, makeCollegeStaff, makeStudent, makeVerifiedEmployer, makeLiveListing, placeStudent,
 } from './helpers.mjs';
 
 const id = {};
 
 // Raise a concern as the app does, and get its id back.
-const raise = async (userId, report) => {
-  const columns = Object.keys(report);
-  const [row] = await rows(userId,
-    `insert into public.reports (${columns.join(', ')}) values (${columns.map((_, i) => `$${i + 1}`).join(', ')}) returning id`,
-    Object.values(report));
-  return row.id;
-};
+const raise = raiseConcern;
 const canRead = async (userId, report) =>
-  (await rows(userId, 'select body from public.reports where id = $1', [report])).length === 1;
+  (await rows(userId, 'select body from public.concerns() where id = $1', [report])).length === 1;
 const toldAbout = async (userId, report) =>
   (await ownerRows(
     "select 1 from public.notifications where user_id = $1 and kind = 'report_raised' and payload ->> 'report_id' = $2",
     [userId, report])).length;
 const auditCopies = async (userId, report) =>
-  (await rows(userId, "select new_row from public.audit_log where table_name = 'reports' and record_id = $1", [report])).length;
+  (await rows(userId, "select new_row from public.audit_entries('reports', $1)", [report])).length;
 
 before(async () => {
   id.admin = await makeAdmin('concerns-admin@example.test');
@@ -53,7 +49,7 @@ before(async () => {
 test('college staff cannot read a concern that is about them', async () => {
   assert.equal(await canRead(id.tutor, id.aboutTutor), false);
   // Not through a count or a list either.
-  assert.deepEqual(await rows(id.tutor, 'select id from public.reports'), []);
+  assert.deepEqual(await rows(id.tutor, 'select id from public.concerns()'), []);
 });
 
 test('other staff at the college still read it', async () => {
@@ -96,18 +92,18 @@ test('the person a concern is about is not notified of it, and everyone else who
 test('the audit log does not give an admin the concern that is about them', async () => {
   assert.equal(await auditCopies(id.admin, id.aboutAdmin), 0);
   assert.deepEqual(
-    await rows(id.admin, "select id from public.audit_log where new_row::text like '%asked us for a payment%' or old_row::text like '%asked us for a payment%'"),
+    await rows(id.admin, "select seq from public.audit_entries() where new_row::text like '%asked us for a payment%' or old_row::text like '%asked us for a payment%'"),
     []);
   // The other admin sees the copy, and both see the copies of other reports.
   assert.equal(await auditCopies(id.otherAdmin, id.aboutAdmin), 1);
   assert.equal(await auditCopies(id.admin, id.aboutTutor), 1);
   // The rest of the audit log is still there for the admin.
-  assert.ok((await rows(id.admin, "select id from public.audit_log where table_name = 'organisations'")).length > 0);
+  assert.ok((await rows(id.admin, "select seq from public.audit_entries('organisations')")).length > 0);
 });
 
 test('nobody outside those people reads a concern', async () => {
   assert.equal(await canRead(id.employerUser, id.aboutTutor), false);
   assert.equal(await canRead(id.student, id.aboutAdmin), false);
   assert.equal(await canRead(id.tutor, id.aboutAdmin), false);
-  assert.deepEqual(await rows(id.employerUser, "select id from public.audit_log where table_name = 'reports'"), []);
+  assert.deepEqual(await rows(id.employerUser, "select seq from public.audit_entries('reports')"), []);
 });

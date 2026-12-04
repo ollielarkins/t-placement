@@ -341,3 +341,15 @@ export async function placeStudent(student, employerUser, listing) {
 
 export const threadOf = async (column, value) =>
   (await ownerRows(`select id from public.message_threads where ${column} = $1`, [value]))[0].id;
+
+// A concern raised as the app raises one: inserted by the person, with nothing returned (they
+// cannot select from reports). Gives its id, found here as the database owner.
+export async function raiseConcern(userId, report) {
+  const columns = Object.keys(report);
+  await rows(userId,
+    `insert into public.reports (${columns.join(', ')}) values (${columns.map((_, i) => `$${i + 1}`).join(', ')})`,
+    Object.values(report));
+  const [row] = await ownerRows(
+    'select id from public.reports where raised_by = $1 order by created_at desc, id desc limit 1', [userId]);
+  return row.id;
+}

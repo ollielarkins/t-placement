@@ -5,22 +5,17 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  rows, ownerRows, rpc,
+  rows, ownerRows, rpc, raiseConcern,
   makeAdmin, makeCollege, makeStudent, makeVerifiedEmployer, makeLiveListing, placeStudent,
 } from './helpers.mjs';
 
 const id = {};
 
-const raise = async (userId, report) => {
-  const columns = Object.keys(report);
-  const [row] = await rows(userId,
-    `insert into public.reports (${columns.join(', ')}) values (${columns.map((_, i) => `$${i + 1}`).join(', ')}) returning id`,
-    Object.values(report));
-  return row.id;
-};
+const raise = raiseConcern;
+// Read the way T-Placement's pages read it (concern-counts.test.mjs).
 const history = async (userId, report) =>
   (await rows(userId,
-    "select action, new_row ->> 'status' as status from public.audit_log where table_name = 'reports' and record_id = $1 order by id",
+    "select action, new_row ->> 'status' as status from public.audit_entries('reports', $1) order by seq",
     [report]));
 const stored = async (report) =>
   (await ownerRows("select count(*)::int as n from public.audit_log where table_name = 'reports' and record_id = $1", [report]))[0].n;

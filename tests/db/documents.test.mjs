@@ -319,11 +319,11 @@ test('an organisation cannot be deleted while its folder still holds files', asy
 
 test('the check is in the audit log under the admin', async () => {
   const entries = await rows(id.admin,
-    "select actor_id, new_row ->> 'checked_by' as checked_by from public.audit_log where table_name = 'documents' and action = 'update' and record_id = $1",
+    "select actor_id, new_row ->> 'checked_by' as checked_by from public.audit_entries('documents', $1) where action = 'update'",
     [id.insurance]);
   assert.deepEqual(entries, [{ actor_id: id.admin, checked_by: id.admin }]);
   const employer = await rows(id.admin,
-    "select actor_id from public.audit_log where table_name = 'employers' and action = 'update' and record_id = $1",
+    "select actor_id from public.audit_entries('employers', $1) where action = 'update'",
     [id.orgA]);
   assert.ok(employer.length >= 2);
   assert.ok(employer.every((e) => e.actor_id === id.admin));

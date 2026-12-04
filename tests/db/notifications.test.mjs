@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {
   rows, count, ownerRows, rpc, overlap, daysFromToday, forgetLimits,
   makeAdmin, makeCollege, makeCollegeStaff, makeStudent, joinOrganisation, makeVerifiedEmployer,
-  makeLiveListing, threadOf,
+  makeLiveListing, threadOf, raiseConcern,
 } from './helpers.mjs';
 
 const id = {};
@@ -26,14 +26,7 @@ const mine = (user, thread) => rows(user,
   "select id, payload, read_at from public.notifications where kind = 'message_received' and payload ->> 'thread_id' = $1 order by created_at",
   [thread]);
 
-const raise = async (user, fields) => {
-  const report = { category: 'other', body: 'Something is not right.', ...fields };
-  const columns = Object.keys(report);
-  const [row] = await rows(user,
-    `insert into public.reports (${columns.join(', ')}) values (${columns.map((_, i) => `$${i + 1}`).join(', ')}) returning id`,
-    Object.values(report));
-  return row.id;
-};
+const raise = (user, fields) => raiseConcern(user, { category: 'other', body: 'Something is not right.', ...fields });
 const toldAbout = async (report) => (await ownerRows(
   "select user_id from public.notifications where kind = 'report_raised' and payload ->> 'report_id' = $1", [report],
 )).map((r) => nameOf(r.user_id)).sort();
@@ -268,7 +261,7 @@ test('the person a concern is about is not notified about it', async () => {
 test('a college that has not confirmed the student is not told about a concern', async () => {
   const report = await raise(id.pendingStudent, { placement_id: id.pendingPlacement, category: 'safeguarding' });
   assert.deepEqual(await toldAbout(report), ['admin', 'admin2']);
-  assert.equal((await rows(id.staff, 'select 1 from public.reports where id = $1', [report])).length, 0);
+  assert.equal((await rows(id.staff, 'select 1 from public.concerns() where id = $1', [report])).length, 0);
 });
 
 test('a concern cannot be raised about a placement the reporter cannot see, so nobody is notified', async () => {

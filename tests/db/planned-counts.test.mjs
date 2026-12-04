@@ -197,26 +197,32 @@ test('an estimate says nothing about the students an employer cannot read', asyn
     'the estimate followed how many students have a location');
 });
 
+// Concerns are read through public.concerns(); nobody signed in can ask about the reports
+// table itself, not even for an estimate (concern-counts.test.mjs).
+const CONCERNS = 'concerns()';
+
 test('an estimate does not tell someone that concerns have been raised about them', async () => {
-  assert.equal(await readable(id.subject, 'reports', 'about_user_id = $1', [id.subject]), 0);
-  const named = await planned(id.subject, 'reports', 'about_user_id = $1', [id.subject]);
-  const notNamed = await planned(id.nobody, 'reports', 'about_user_id = $1', [id.nobody]);
+  await assert.rejects(planned(id.subject, 'reports', 'about_user_id = $1', [id.subject]),
+    refused('42501', /^permission denied for table reports$/));
+  assert.equal(await readable(id.subject, CONCERNS, 'about_user_id = $1', [id.subject]), 0);
+  const named = await planned(id.subject, CONCERNS, 'about_user_id = $1', [id.subject]);
+  const notNamed = await planned(id.nobody, CONCERNS, 'about_user_id = $1', [id.nobody]);
   assert.equal(named, notNamed, `the estimate is ${named} for the person twelve concerns are about and ${notNamed} for a person with none`);
 });
 
 test('nor who has been raising concerns, nor which listing or placement they are about', async () => {
-  const by = await planned(id.subject, 'reports', 'raised_by = $1', [id.raiser]);
-  const byNobody = await planned(id.subject, 'reports', 'raised_by = $1', [id.subject]);
+  const by = await planned(id.subject, CONCERNS, 'raised_by = $1', [id.raiser]);
+  const byNobody = await planned(id.subject, CONCERNS, 'raised_by = $1', [id.subject]);
   assert.equal(by, byNobody, `raised_by: ${by} for someone who raised twelve, ${byNobody} for someone who raised none`);
 
   // Asked by the employer the listing belongs to, who cannot read any of the concerns.
-  assert.equal(await readable(id.a, 'reports', 'true'), 0);
-  const listing = await planned(id.a, 'reports', 'listing_id = $1', [id.listingsOfA[0]]);
-  const quietListing = await planned(id.a, 'reports', 'listing_id = $1', [id.listingsOfA[1]]);
+  assert.equal(await readable(id.a, CONCERNS, 'true'), 0);
+  const listing = await planned(id.a, CONCERNS, 'listing_id = $1', [id.listingsOfA[0]]);
+  const quietListing = await planned(id.a, CONCERNS, 'listing_id = $1', [id.listingsOfA[1]]);
   assert.equal(listing, quietListing, `listing_id: ${listing} for a listing with twelve concerns, ${quietListing} for one with none`);
 
-  const placement = await planned(id.b, 'reports', 'placement_id = $1', [id.placement]);
-  const noPlacement = await planned(id.b, 'reports', 'placement_id = $1', [id.subject]);
+  const placement = await planned(id.b, CONCERNS, 'placement_id = $1', [id.placement]);
+  const noPlacement = await planned(id.b, CONCERNS, 'placement_id = $1', [id.subject]);
   assert.equal(placement, noPlacement, `placement_id: ${placement} for a placement with twelve concerns, ${noPlacement} for an id with none`);
 });
 
@@ -240,7 +246,7 @@ test('nor how much reaches somebody else', async () => {
 test('an estimate does not spell out names, or what people have written', async () => {
   // Asked by an account with no role, which reads its own profile and nobody else's concerns.
   assert.equal(await readable(id.nobody, 'profiles', "full_name like 'Planned Student%'"), 0);
-  assert.equal(await readable(id.nobody, 'reports', 'raised_by <> $1', [id.nobody]), 0);
+  assert.equal(await readable(id.nobody, CONCERNS, 'raised_by <> $1', [id.nobody]), 0);
 
   // "How many come at or after this word?", for a word before the stored ones and a word
   // after them all. A difference between the two answers, asked again with longer words,
@@ -248,7 +254,7 @@ test('an estimate does not spell out names, or what people have written', async 
   // and more closely for the rest.
   const questions = [
     ['profiles', 'full_name', 'Planned Student', 'Zzz'],
-    ['reports', 'body', 'Concern', 'Zzz'],
+    [CONCERNS, 'body', 'Concern', 'Zzz'],
     ['organisations', 'name', 'Planned', 'Zzz'],
     ['listings', 'title', 'Placement', 'Zzz'],
   ];
