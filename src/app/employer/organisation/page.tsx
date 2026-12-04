@@ -7,6 +7,7 @@ import { requireEmployer } from "@/lib/auth/session";
 import { getEmployerOrganisation } from "@/lib/employer/organisation";
 import { REGIONS, SIZE_BAND_LABELS } from "@/lib/format";
 import { VERIFICATION_STATUS_BADGE } from "@/lib/labels";
+import { isOnHold } from "@/lib/organisations/hold";
 
 export const metadata: Metadata = { title: "Your organisation" };
 
@@ -16,6 +17,9 @@ export default async function OrganisationPage({ searchParams }: PageProps<"/emp
   if (!organisation) notFound();
   const employer = organisation.employer;
   const sizeBand = employer?.size_band as keyof typeof SIZE_BAND_LABELS | null | undefined;
+  // Students and colleges read these details, so they stay as they are while the
+  // organisation is on hold.
+  const onHold = isOnHold(mine);
 
   return (
     <>
@@ -24,7 +28,7 @@ export default async function OrganisationPage({ searchParams }: PageProps<"/emp
         title={organisation.name}
         lead={VERIFICATION_STATUS_BADGE[organisation.status].label}
         actions={
-          isOrganisationAdmin ? (
+          isOrganisationAdmin && !onHold ? (
             <ButtonLink href="/employer/organisation/edit" variant="secondary">
               Change details
             </ButtonLink>
@@ -61,7 +65,15 @@ export default async function OrganisationPage({ searchParams }: PageProps<"/emp
             ]}
           />
         </div>
-        {isOrganisationAdmin ? null : (
+        {onHold ? (
+          <p className="mt-4 text-sm">
+            These details cannot be changed while your organisation is not verified. To ask about them, email{" "}
+            <a href="mailto:contact@tplacement.co.uk" className="font-semibold text-teal-dark underline underline-offset-4">
+              contact@tplacement.co.uk
+            </a>
+            .
+          </p>
+        ) : isOrganisationAdmin ? null : (
           <p className="mt-4 text-sm text-muted">Only your organisation&apos;s admins can change these details.</p>
         )}
       </Card>

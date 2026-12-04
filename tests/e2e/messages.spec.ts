@@ -13,15 +13,19 @@ import {
 } from "./support/pipeline";
 import {
   addColleague,
+  addManyMessages,
   applyTo,
   createCollege,
   createStudent,
+  deleteAccount,
+  placeStudent,
   publishListing,
   sendMessage,
   setApplicationStatus,
   threadFor,
   withdrawApplication,
 } from "./support/world";
+import { signedInAs } from "./support/trust";
 
 // The thread on the application page. The same component and the same action serve the
 // thread on the placement page.
@@ -94,6 +98,77 @@ test("a thread shows who said what, oldest first, and a reply marks the notifica
   await expect(notificationsLink(page)).toHaveText(new RegExp(`^Notifications\\s*${unreadBefore} unread$`));
 });
 
+test("what someone wrote before their account was deleted stays, with the side it came from", async ({ page }) => {
+  const employer = await verifiedEmployer("message-deleted");
+  const colleague = await addColleague(employer, "message-former", "member", "Robin Colleague");
+  const college = await createCollege("message-deleted");
+  const student = await createStudent(college, "Alex Student");
+  const applicationId = await applyTo(student, await publishListing(employer, { title: "Workshop assistant" }));
+  const threadId = await threadFor({ applicationId });
+
+  await sendMessage(student, threadId, "Hello, is there somewhere to park?");
+  await sendMessage(colleague, threadId, "Yes, behind the workshop.");
+  await sendMessage(college.staff, threadId, "Thank you. I am Alex's tutor.");
+  await deleteAccount(colleague);
+  await deleteAccount(college.staff);
+
+  await signIn(page, employer.email);
+  await page.goto(`/employer/applications/${applicationId}`);
+  await expect(messagesCard(page).getByRole("listitem")).toHaveText([
+    /^Alex Student, student on .*Hello, is there somewhere to park\?$/,
+    /^Deleted account on .*Yes, behind the workshop\.$/,
+    /^Deleted account, college staff on .*Thank you\. I am Alex's tutor\.$/,
+  ]);
+
+  // The list of conversations names the last writer the same way.
+  await page.goto("/employer/messages");
+  const conversation = page.getByRole("list", { name: "Conversations" }).getByRole("listitem").filter({ hasText: "Workshop assistant" });
+  await expect(conversation).toContainText("Deleted account, college staff on");
+  await expect(conversation).toContainText("Thank you. I am Alex's tutor.");
+});
+
+test("someone who has left is shown by the name they had then, whatever they call themselves since", async ({ page, browser }) => {
+  const employer = await verifiedEmployer("message-leaver");
+  const colleague = await addColleague(employer, "message-leaver", "member", "Robin Colleague");
+  const college = await createCollege("message-leaver");
+  const student = await createStudent(college, "Alex Student");
+  const { placementId } = await placeStudent({ employer, college, student, listing: { title: "Bench fitting placement" } });
+  const threadId = await threadFor({ placementId });
+  await sendMessage(student, threadId, "Is there anywhere to park?");
+  await sendMessage(colleague, threadId, "Yes, behind the workshop.");
+
+  // The colleague leaves the organisation, then changes their name on their account page.
+  const leaverPage = await signedInAs(browser, colleague);
+  await leaverPage.goto("/employer/team/leave");
+  await leaverPage.getByRole("button", { name: "Leave organisation" }).click();
+  await expect(leaverPage).toHaveURL("/get-started?notice=organisation-left");
+  await leaverPage.goto("/account");
+  await leaverPage.getByLabel("Full name").fill("Robin Text Me Instead");
+  await leaverPage.getByRole("button", { name: "Save name" }).click();
+  await expect(leaverPage.getByRole("status")).toContainText("Your details have been saved.");
+  await expect(leaverPage.getByLabel("Full name")).toHaveValue("Robin Text Me Instead");
+  await leaverPage.context().close();
+
+  // The thread shows the name they had when they left.
+  await signIn(page, employer.email);
+  await page.goto(`/employer/placements/${placementId}`);
+  await expect(messagesCard(page).getByRole("listitem")).toHaveText([
+    /^Alex Student, student on .*Is there anywhere to park\?$/,
+    /^Robin Colleague on .*Yes, behind the workshop\.$/,
+  ]);
+  await expect(page.getByText("Text Me Instead")).toHaveCount(0);
+
+  // So does the list of conversations.
+  await page.goto("/employer/messages");
+  const conversation = page
+    .getByRole("list", { name: "Conversations" })
+    .getByRole("listitem")
+    .filter({ hasText: "Bench fitting placement" });
+  await expect(conversation).toContainText("Robin Colleague on");
+  await expect(conversation).toContainText("Yes, behind the workshop.");
+  await expect(page.getByText("Text Me Instead")).toHaveCount(0);
+});
+
 test("a message has to say something and fit in 5,000 characters", async ({ page }) => {
   const employer = await verifiedEmployer("message-rules");
   const college = await createCollege("message-rules");
@@ -118,6 +193,11 @@ test("a message has to say something and fit in 5,000 characters", async ({ page
   await card.getByRole("button", { name: "Send message" }).click();
   await expect(card.getByText("Write a shorter message, 5,000 characters or fewer")).toBeVisible();
   await expect(card.getByLabel("Your message")).toHaveValue(tooLong);
+
+  // Characters that show as nothing are not a message either.
+  await card.getByLabel("Your message").fill("\u2800\u200b\u2800");
+  await card.getByRole("button", { name: "Send message" }).click();
+  await expect(card.getByText("Write a message", { exact: true })).toBeVisible();
   expect(await messagesOn(threadId)).toEqual([]);
 
   // Exactly 5,000 goes through. A line break counts as one character, as people count it.
@@ -128,7 +208,7 @@ test("a message has to say something and fit in 5,000 characters", async ({ page
   expect(await messagesOn(threadId)).toEqual([{ sender_id: employer.id, body: longest }]);
 });
 
-test("a thread can still be read and written to when the application is over", async ({ page }) => {
+test("once an application is over its conversation can be read but not added to", async ({ page }) => {
   const employer = await verifiedEmployer("message-after");
   const college = await createCollege("message-after");
   const listingId = await publishListing(employer, { places: 2 });
@@ -142,20 +222,54 @@ test("a thread can still be read and written to when the application is over", a
   await withdrawApplication(withdrawn, withdrawnId);
   await signIn(page, employer.email);
 
-  for (const [applicationId, earlier, reply] of [
-    [rejectedId, "Could you tell me what I could improve?", "Practise reading wiring diagrams. Good luck."],
-    [withdrawnId, "Sorry, I have found another placement.", "No problem. All the best with it."],
+  for (const [applicationId, earlier, why] of [
+    [
+      rejectedId,
+      "Could you tell me what I could improve?",
+      "You told the student this application was not successful, so no more messages can be sent.",
+    ],
+    [
+      withdrawnId,
+      "Sorry, I have found another placement.",
+      "The student withdrew this application, so no more messages can be sent.",
+    ],
   ] as const) {
     await page.goto(`/employer/applications/${applicationId}`);
     const card = messagesCard(page);
     await expect(card.getByRole("listitem")).toHaveCount(1);
     await expect(card.getByRole("listitem")).toContainText(earlier);
-    await card.getByLabel("Your message").fill(reply);
-    await card.getByRole("button", { name: "Send message" }).click();
-    await expect(card.getByRole("status")).toContainText("Your message has been sent.");
-    await expect(card.getByRole("listitem")).toHaveCount(2);
-    expect((await messagesOn(await threadFor({ applicationId }))).at(-1)).toEqual({ sender_id: employer.id, body: reply });
+    await expect(card.getByText("This conversation is closed")).toBeVisible();
+    await expect(card.getByText(why)).toBeVisible();
+    await expect(card.getByText("The student's college can still read it.")).toBeVisible();
+    // Nothing to write in and nothing to press.
+    await expect(card.getByRole("textbox")).toHaveCount(0);
+    await expect(card.getByRole("button")).toHaveCount(0);
   }
+});
+
+test("a message written before the application closed is refused, and what was typed is kept", async ({ page }) => {
+  const employer = await verifiedEmployer("message-closing");
+  const college = await createCollege("message-closing");
+  const student = await createStudent(college, "Alex Student");
+  const applicationId = await applyTo(student, await publishListing(employer));
+  const threadId = await threadFor({ applicationId });
+  await signIn(page, employer.email);
+
+  await page.goto(`/employer/applications/${applicationId}`);
+  const card = messagesCard(page);
+  await card.getByLabel("Your message").fill("Are you free to come in on Tuesday?");
+  // The student withdraws while the employer is still writing.
+  await withdrawApplication(student, applicationId);
+  await card.getByRole("button", { name: "Send message" }).click();
+  await expect(alertSaying(page, "This conversation is closed.")).toBeVisible();
+  await expect(card.getByLabel("Your message")).toHaveValue("Are you free to come in on Tuesday?");
+  expect(await messagesOn(threadId)).toEqual([]);
+  expect(await notificationsFor(student.id, "message_received")).toEqual({ total: 0, unread: 0 });
+
+  // Opened again, the page says why and has no box.
+  await page.goto(`/employer/applications/${applicationId}`);
+  await expect(card.getByText("The student withdrew this application, so no more messages can be sent.")).toBeVisible();
+  await expect(card.getByRole("textbox")).toHaveCount(0);
 });
 
 test("a long thread shows the latest messages first, with the rest one link away", async ({ page }) => {
@@ -164,9 +278,9 @@ test("a long thread shows the latest messages first, with the rest one link away
   const student = await createStudent(college);
   const applicationId = await applyTo(student, await publishListing(employer));
   const threadId = await threadFor({ applicationId });
-  for (let number = 1; number <= 53; number += 1) {
-    await sendMessage(student, threadId, `Message number ${number}.`);
-  }
+  await addManyMessages(
+    Array.from({ length: 53 }, (_, index) => ({ from: student, threadId, body: `Message number ${index + 1}.` })),
+  );
   await signIn(page, employer.email);
 
   await page.goto(`/employer/applications/${applicationId}`);

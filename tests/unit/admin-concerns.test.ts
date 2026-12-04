@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { assembleConcerns, distinct, type ReportRow } from "@/lib/admin/concerns";
+import { assembleConcerns, CONCERN_MOVES, distinct, handledLine, isReportStatus, type ReportRow } from "@/lib/admin/concerns";
+import { REPORT_STATUS } from "@/lib/labels";
 
 const report = (overrides: Partial<ReportRow>): ReportRow => ({
   id: "report-1",
@@ -11,6 +12,8 @@ const report = (overrides: Partial<ReportRow>): ReportRow => ({
   about_user_id: null,
   placement_id: null,
   listing_id: null,
+  handled_by: null,
+  handled_at: null,
   ...overrides,
 });
 
@@ -25,6 +28,7 @@ const related = {
     { id: "student-1", full_name: "Alex Student", role: "student" as const },
     { id: "staff-1", full_name: "Chris College", role: "college" as const },
     { id: "supervisor-1", full_name: "Sam Supervisor", role: "employer" as const },
+    { id: "admin-1", full_name: "Pat Admin", role: "admin" as const },
   ],
 };
 
@@ -39,6 +43,7 @@ describe("putting a concern together with who and what it is about", () => {
       created_at: "2026-12-03T09:30:00Z",
       raisedBy: { name: "Alex Student", role: "student" },
       aboutPerson: { name: "Sam Supervisor" },
+      handled: null,
       placement: {
         roleTitle: "Electrical engineering placement",
         studentName: "Alex Student",
@@ -90,6 +95,68 @@ describe("putting a concern together with who and what it is about", () => {
   it("never passes text through as anything but text", () => {
     const body = '<script>alert("x")</script>\nSecond line';
     expect(assembleConcerns([report({ body })], related)[0]?.body).toBe(body);
+  });
+});
+
+describe("who has a concern", () => {
+  const when = (at: string) => `[${at}]`;
+
+  it("names the admin looking into it, or who closed it, and when", () => {
+    const at = "2026-12-04T10:00:00Z";
+    const [looking, closed] = assembleConcerns(
+      [
+        report({ status: "investigating", handled_by: "admin-1", handled_at: at }),
+        report({ id: "report-2", status: "closed", handled_by: "admin-1", handled_at: at }),
+      ],
+      related,
+    );
+    expect(looking?.handled).toEqual({ by: "Pat Admin", at });
+    expect(handledLine(looking!, when)).toBe(`Being looked into by Pat Admin since [${at}].`);
+    expect(handledLine(closed!, when)).toBe(`Closed by Pat Admin on [${at}].`);
+  });
+
+  it("says nothing while a concern is open", () => {
+    const [concern] = assembleConcerns([report({ status: "open", handled_by: "admin-1", handled_at: "2026-12-04T10:00:00Z" })], related);
+    expect(concern?.handled).toBeNull();
+    expect(handledLine(concern!, when)).toBeNull();
+  });
+
+  it("copes with an admin whose account has been deleted", () => {
+    const at = "2026-12-04T10:00:00Z";
+    const [closed, looking] = assembleConcerns(
+      [
+        report({ status: "closed", handled_by: null, handled_at: at }),
+        report({ id: "report-2", status: "investigating", handled_by: "gone", handled_at: at }),
+      ],
+      related,
+    );
+    expect(handledLine(closed!, when)).toBe(`Closed on [${at}], by an admin whose account has since been deleted.`);
+    expect(handledLine(looking!, when)).toBe(`Being looked into since [${at}], by an admin whose account has since been deleted.`);
+  });
+});
+
+describe("what can be done with a concern next", () => {
+  it("offers a way on from every status, and only to another status", () => {
+    for (const status of Object.keys(REPORT_STATUS) as (keyof typeof REPORT_STATUS)[]) {
+      expect(CONCERN_MOVES[status].length).toBeGreaterThan(0);
+      for (const move of CONCERN_MOVES[status]) {
+        expect(move.to).not.toBe(status);
+        expect(isReportStatus(move.to)).toBe(true);
+      }
+    }
+  });
+
+  it("puts picking a concern up first, and lets a closed one be opened again", () => {
+    expect(CONCERN_MOVES.open.map((move) => move.label)).toEqual(["Start looking into it", "Close"]);
+    expect(CONCERN_MOVES.investigating.map((move) => move.label)).toEqual(["Close", "Stop looking into it"]);
+    expect(CONCERN_MOVES.closed.map((move) => move.label)).toEqual(["Reopen"]);
+  });
+
+  it("knows a status only when it is one", () => {
+    expect(isReportStatus("closed")).toBe(true);
+    for (const value of ["", "CLOSED", "toString", "hasOwnProperty", null, undefined, 1]) {
+      expect(isReportStatus(value)).toBe(false);
+    }
   });
 });
 

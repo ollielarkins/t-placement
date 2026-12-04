@@ -3,9 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { requireUser } from "@/lib/auth/session";
+import { getMembership, requireUser } from "@/lib/auth/session";
 import { authMessage, userMessage } from "@/lib/errors";
 import { formError, parseForm, type FormState } from "@/lib/forms";
+import { isOnHold, ON_HOLD_NAME } from "@/lib/organisations/hold";
 import { createClient } from "@/lib/supabase/server";
 import { fullNameField, newPasswordField, optionalText } from "@/lib/validation";
 
@@ -18,6 +19,9 @@ export async function saveMyDetails(_state: FormState, formData: FormData): Prom
   const user = await requireUser();
   const parsed = parseForm(detailsSchema, formData);
   if (parsed.state) return parsed.state;
+  // The database refuses this too, in the same words, unless the name is the same as before.
+  const membership = await getMembership();
+  if (membership && isOnHold(membership.organisation)) return formError(ON_HOLD_NAME, formData);
 
   const supabase = await createClient();
   const saved = await supabase.from("profiles").update(parsed.data).eq("id", user.id).select("id");

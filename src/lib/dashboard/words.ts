@@ -222,6 +222,13 @@ function colleagueStep(progress: Progress): Step {
       link: team,
     };
   }
+  // Only a verified organisation can invite anyone, so until then the step says when.
+  if (progress.status !== "verified") {
+    const text = progress.canInvite
+      ? "You can invite colleagues once your organisation is verified."
+      : "An admin of your organisation can invite your colleagues once it is verified.";
+    return { ...base, state: TO_DO, text, link: team };
+  }
   if (!progress.canInvite) {
     return { ...base, state: TO_DO, text: "An admin of your organisation can invite your colleagues.", link: team };
   }

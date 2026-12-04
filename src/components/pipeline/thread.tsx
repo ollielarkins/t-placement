@@ -5,6 +5,7 @@ import { Card, Notice, TextLink } from "@/components/ui/display";
 import { ActionForm, SubmitButton, TextAreaField } from "@/components/ui/form";
 import { formatDateTime } from "@/lib/format";
 import type { ThreadView } from "@/lib/messages/thread";
+import type { CannotWrite } from "@/lib/messages/words";
 
 type ThreadProps = {
   // From getThread() in src/lib/messages/thread.ts.
@@ -15,6 +16,9 @@ type ThreadProps = {
   allHref: Route;
   // True on the page shown straight after the person sent a message.
   justSent?: boolean;
+  // Why the employer cannot add to this conversation, when that is so (cannotWrite() in
+  // src/lib/messages/words.ts). The messages stay; the box to send another is left out.
+  stopped?: CannotWrite | null;
 };
 
 // The messages about one application or one placement, oldest first, with a box to send
@@ -22,7 +26,7 @@ type ThreadProps = {
 //
 // Two places on it can be linked to: #messages (the heading) and #new-message (the box,
 // where the page lands after a message is sent).
-export function Thread({ thread, studentName, allHref, justSent = false }: ThreadProps) {
+export function Thread({ thread, studentName, allHref, justSent = false, stopped = null }: ThreadProps) {
   const earlier = thread.total - thread.messages.length;
   return (
     <Card>
@@ -62,16 +66,28 @@ export function Thread({ thread, studentName, allHref, justSent = false }: Threa
 
       <div id="new-message" className="mt-6 scroll-mt-40 space-y-4 border-t border-line pt-6">
         {justSent ? <Notice tone="success" title="Your message has been sent." /> : null}
-        <Notice title="Keep contact on T-Placement">
-          <p>The student&apos;s college can read these messages.</p>
-          <p className="mt-1">Do not ask for a phone number, a personal email address or social media.</p>
-        </Notice>
-        {/* A new key once a message has been added, so the box starts empty again. */}
-        <ActionForm key={`${thread.id}:${thread.total}`} action={sendMessage} className="space-y-4">
-          <HiddenFields fields={{ thread_id: thread.id }} />
-          <TextAreaField name="body" label="Your message" rows={4} />
-          <SubmitButton pendingLabel="Sending">Send message</SubmitButton>
-        </ActionForm>
+        {stopped ? (
+          <Notice title={stopped.title}>
+            {stopped.lines.map((line, index) => (
+              <p key={line} className={index > 0 ? "mt-1" : undefined}>
+                {line}
+              </p>
+            ))}
+          </Notice>
+        ) : (
+          <>
+            <Notice title="Keep contact on T-Placement">
+              <p>The student&apos;s college can read these messages.</p>
+              <p className="mt-1">Do not ask for a phone number, a personal email address or social media.</p>
+            </Notice>
+            {/* A new key once a message has been added, so the box starts empty again. */}
+            <ActionForm key={`${thread.id}:${thread.total}`} action={sendMessage} className="space-y-4">
+              <HiddenFields fields={{ thread_id: thread.id }} />
+              <TextAreaField name="body" label="Your message" rows={4} />
+              <SubmitButton pendingLabel="Sending">Send message</SubmitButton>
+            </ActionForm>
+          </>
+        )}
       </div>
     </Card>
   );

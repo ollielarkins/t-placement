@@ -12,6 +12,7 @@ const COMMON_MESSAGES: Record<string, string> = {
   "account-ready": "Your account is ready.",
   "organisation-created": "Your organisation has been set up. Next, finish the checks so you can publish listings.",
   "organisation-joined": "You have joined this organisation.",
+  "organisation-left": "You have left your organisation. Your account is still open.",
   "organisation-saved": "Your organisation's details have been saved.",
   "details-saved": "Your details have been saved.",
 };

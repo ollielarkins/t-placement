@@ -13,6 +13,8 @@ import { createClient } from "@/lib/supabase/server";
 const NOT_FOUND = "We could not find that placement.";
 // Someone whose report did not go through must not be left thinking that it did.
 const NOT_SENT = `Your report was not sent. Try again in a moment. ${CALL_999}`;
+// The report was stored but could not be read back to show it.
+const NOT_SHOWN = `Your report was sent, but we could not show it. Send the form again to see it: it will not be sent twice. ${CALL_999}`;
 
 // Sends a concern about a placement to T-Placement (and, through the database, to the
 // student's college). Any member of the organisation may, about any of its placements,
@@ -40,10 +42,12 @@ export async function reportConcern(_state: FormState, formData: FormData): Prom
   if (mine.error) return formError(userMessage(mine.error, NOT_SENT), formData);
   if (!mine.data) return formError(NOT_FOUND, formData);
 
-  // What this person has sent in the last few minutes. People can read back their own reports.
+  // What this person has sent in the last few minutes. People can read back their own reports,
+  // through the database function concerns() (nobody reads the reports table itself). PostgREST
+  // orders a function's rows only by a column that is selected, so created_at is selected.
   const recent = await supabase
-    .from("reports")
-    .select("id, placement_id, category, body")
+    .rpc("concerns")
+    .select("id, placement_id, category, body, created_at")
     .eq("raised_by", user.id)
     .gte("created_at", new Date(Date.now() - SAME_REPORT_MINUTES * 60_000).toISOString())
     .order("created_at", { ascending: false })
@@ -64,13 +68,25 @@ export async function reportConcern(_state: FormState, formData: FormData): Prom
     );
   }
 
-  const sent = await supabase
-    .from("reports")
-    .insert({ placement_id: placementId, category, body })
-    .select("id")
-    .single();
+  // The database does not hand the new row back to whoever inserts it, so the report is
+  // found again afterwards: the newest of this person's reports with these words. The words
+  // are compared here, not in the query, as a long report would not fit in its address.
+  const sent = await supabase.from("reports").insert({ placement_id: placementId, category, body });
   if (sent.error) return formError(userMessage(sent.error, NOT_SENT), formData);
 
+  const stored = await supabase
+    .rpc("concerns")
+    .select("id, body, created_at")
+    .eq("raised_by", user.id)
+    .eq("placement_id", placementId)
+    .eq("category", category)
+    .order("created_at", { ascending: false })
+    .limit(REPORTS_AT_ONCE);
+  const report = stored.data?.find((row) => row.body === body);
+  // The report is in, so the person must not be told it was not sent. Sending it again finds
+  // this one (the check above) and shows it.
+  if (!report) return formError(NOT_SHOWN, formData);
+
   // The page this leads to reads the report back from the database before saying it was received.
-  redirect(reportConcernLink(placementId, sent.data.id));
+  redirect(reportConcernLink(placementId, report.id));
 }

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createAccountAt, createEmployer, newEmail, PASSWORD, signIn } from "./support/people";
+import { verifiedEmployer } from "./support/pipeline";
 import {
   alertSaying,
   cancelInvitation,
@@ -25,7 +26,7 @@ async function expectCannotBeUsed(page: Page) {
 }
 
 test("opening an invitation, signing in and joining with no JavaScript", async ({ page }) => {
-  const employer = await createEmployer("nojs-invite", "No Script Joining Ltd");
+  const employer = await verifiedEmployer("nojs-invite", "No Script Joining Ltd");
   const email = newEmail("nojs-invited");
   const invitation = await invite(employer, employer.organisationId, email, "admin");
   const colleague = await createAccountAt(email, "Robin Colleague");
@@ -55,7 +56,7 @@ test("opening an invitation, signing in and joining with no JavaScript", async (
 });
 
 test("being refused with no JavaScript: the reason is on the page that comes back", async ({ page }) => {
-  const employer = await createEmployer("nojs-refuses", "No Script Refusing Ltd");
+  const employer = await verifiedEmployer("nojs-refuses", "No Script Refusing Ltd");
   const settled = await createEmployer("nojs-settled", "No Script Settled Ltd");
   const invitation = await invite(employer, employer.organisationId, settled.email);
   const link = linkFor(invitation.token);
@@ -86,8 +87,8 @@ test("being refused with no JavaScript: the reason is on the page that comes bac
 test("joining from get started with no JavaScript", async ({ page }) => {
   const email = newEmail("nojs-waiting");
   const person = await createAccountAt(email, "Robin Colleague");
-  const first = await createEmployer("nojs-first", "No Script First Ltd");
-  const second = await createEmployer("nojs-second", "No Script Second Ltd");
+  const first = await verifiedEmployer("nojs-first", "No Script First Ltd");
+  const second = await verifiedEmployer("nojs-second", "No Script Second Ltd");
   const withdrawn = await invite(first, first.organisationId, email);
   const kept = await invite(second, second.organisationId, email);
 

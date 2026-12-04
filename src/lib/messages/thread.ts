@@ -1,7 +1,7 @@
 import "server-only";
 import { getClient } from "@/lib/auth/session";
 import { DataError, rowsOf } from "@/lib/errors";
-import { authorName } from "./names";
+import { authorName, deletedAuthorName } from "./names";
 
 // How many messages a thread shows to begin with, and how many when asked for all of them.
 export const LATEST_MESSAGES = 50;
@@ -34,7 +34,7 @@ export async function getThread(threadId: string, readerId: string, options: { a
   const [latest, participants] = await Promise.all([
     supabase
       .from("messages")
-      .select("id, body, created_at, sender_id", { count: "exact" })
+      .select("id, body, created_at, sender_id, sender_side", { count: "exact" })
       .eq("thread_id", threadId)
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
@@ -47,12 +47,14 @@ export async function getThread(threadId: string, readerId: string, options: { a
   const people = new Map(rowsOf(participants, "Reading who wrote on a thread").map((person) => [person.user_id, person]));
 
   const messages = (latest.data ?? []).reverse().map((message) => {
-    const mine = message.sender_id === readerId;
+    // The writer's account may have been deleted since: the message stays, with its side.
+    const mine = message.sender_id !== null && message.sender_id === readerId;
     return {
       id: message.id,
       body: message.body,
       sentAt: message.created_at,
-      author: authorName(people.get(message.sender_id), mine),
+      author:
+        message.sender_id === null ? deletedAuthorName(message.sender_side) : authorName(people.get(message.sender_id), mine),
       mine,
     };
   });

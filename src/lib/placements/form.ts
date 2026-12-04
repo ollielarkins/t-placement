@@ -3,6 +3,7 @@ import { REPORT_CATEGORIES } from "@/lib/labels";
 import { characters, plainNewlines } from "@/lib/listings/form";
 import { isUuid } from "@/lib/listings/ids";
 import type { Database } from "@/lib/supabase/database.types";
+import { isBlank } from "@/lib/validation";
 
 // What the placement forms ask for, and how each answer is checked.
 
@@ -11,15 +12,15 @@ export const QUERY_NOTE_MAX = 1000;
 // The database takes a report of 1 to 5,000 characters.
 export const CONCERN_MAX = 5000;
 
-// A box that must have something in it and must not run on for ever. Line breaks count as
-// one character and length is counted the way the database counts it.
+// A box that must have something a person can read in it and must not run on for ever.
+// Line breaks count as one character and length is counted the way the database counts it.
 function neededText(missing: string, tooLong: string, max: number) {
   return z
     .string(missing)
     .transform(plainNewlines)
     .superRefine((value, context) => {
       const length = characters(value);
-      if (length === 0) context.addIssue({ code: "custom", message: missing });
+      if (isBlank(value)) context.addIssue({ code: "custom", message: missing });
       else if (length > max) context.addIssue({ code: "custom", message: tooLong });
     });
 }
@@ -83,7 +84,9 @@ export const SAME_REPORT_MINUTES = 10;
 
 // One person can send this many reports in that time before being asked to wait. It is set
 // far above what anyone writing by hand would send, so that it only ever stops a flood:
-// each report is sent to every T-Placement admin. The database itself has no limit.
+// each report is sent to every T-Placement admin. The database keeps the same limit (more
+// than 20 in ten minutes, or 50 in a day, is refused), so this only says it first, in the
+// site's own words.
 export const REPORTS_AT_ONCE = 20;
 
 // ---------------------------------------------------------------------------

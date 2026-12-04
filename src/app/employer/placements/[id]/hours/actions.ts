@@ -30,6 +30,8 @@ const NOT_FOUND = "We could not find that placement.";
 const NO_SUCH_HOURS = "We could not find those hours. Go back to the placement and try again.";
 // The database's own words for a day that someone has confirmed in the meantime.
 const ALREADY_CONFIRMED = "These hours are already confirmed.";
+// The database's answer when the hours it holds are not the ones the page showed.
+const HOURS_MOVED = "These hours have changed since you opened the page. Check them and try again.";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -88,9 +90,16 @@ export async function confirmHours(_state: FormState, formData: FormData): Promi
       changed += 1;
       continue;
     }
-    const { error } = await supabase.rpc("review_hours", { p_hours_log_id: entry.id, p_confirm: true });
+    // The database confirms only the hours the page showed: if the student changes them in
+    // between, it refuses, and the day is counted as changed.
+    const { error } = await supabase.rpc("review_hours", {
+      p_hours_log_id: entry.id,
+      p_confirm: true,
+      p_expected_hours: entry.hours,
+    });
     if (!error) confirmed.push(entry.id);
     else if (error.code === "P0001" && error.message === ALREADY_CONFIRMED) alreadyConfirmed += 1;
+    else if (error.code === "P0001" && error.message === HOURS_MOVED) changed += 1;
     else {
       // Stop at the first fault. What has been confirmed so far stays confirmed.
       failure = error;
@@ -160,7 +169,11 @@ export async function queryHours(_state: FormState, formData: FormData): Promise
     p_hours_log_id: entry.id,
     p_confirm: false,
     p_note: parsed.data.note,
+    p_expected_hours: entry.hours,
   });
+  if (error?.code === "P0001" && error.message === HOURS_MOVED) {
+    return formError("The student changed these hours after you opened this page. Go back to the placement and check them.", formData);
+  }
   if (error) return formError(userMessage(error), formData);
 
   backToHours(placementId, { notice: HOURS_QUERIED });

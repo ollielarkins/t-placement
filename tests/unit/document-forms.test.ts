@@ -92,6 +92,9 @@ describe("the safeguarding lead", () => {
       safeguarding_lead_name: "Enter the safeguarding lead's full name",
       safeguarding_lead_email: "Enter the safeguarding lead's email address",
     });
+    expect(errorsFor(safeguardingLeadSchema, { ...good, safeguarding_lead_name: "\u200b\u00a0" })).toEqual({
+      safeguarding_lead_name: "Enter the safeguarding lead's full name",
+    });
   });
 
   it("checks the email address looks like one", () => {

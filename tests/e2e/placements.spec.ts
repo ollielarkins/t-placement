@@ -16,6 +16,7 @@ import {
 import {
   acceptOffer,
   applyTo,
+  approvedDaysAgo,
   createCollege,
   createStudent,
   decidePlacement,
@@ -82,6 +83,7 @@ test("a placement from the college's approval to complete", async ({ page }) => 
 
   // The college approves it. The employer confirms the student has started.
   await decidePlacement(college, placementId);
+  await approvedDaysAgo(placementId, 30);
   await page.reload();
   await expect(status.getByText("Approved, not started", { exact: true })).toBeVisible();
   await expect(status.getByText(/^Approved by the college on \d{1,2} [A-Z][a-z]+ \d{4} at \d{2}:\d{2}\.$/)).toBeVisible();
@@ -253,6 +255,36 @@ test("pausing needs a reason; a paused placement can be resumed or ended early",
   }
 });
 
+test("a placement the college paused can only be restarted by the college", async ({ page }) => {
+  const employer = await verifiedEmployer("placement-college-pause");
+  const college = await createCollege("placement-college-pause");
+  const student = await createStudent(college, "Alex Student");
+  const { placementId } = await placeStudent({ employer, college, student });
+  await setPlacementStatus(college.staff, placementId, "paused", "Alex is unwell. We will be in touch.");
+  await signIn(page, employer.email);
+  await page.goto(`/employer/placements/${placementId}`);
+  const status = statusCard(page);
+
+  await expect(status.getByText("Paused", { exact: true })).toBeVisible();
+  await expect(status).toContainText("The student's college paused this placement, so only the college can restart it.");
+  await expect(status.getByRole("button", { name: "Resume the placement" })).toHaveCount(0);
+  // The college's reason is for the student and the college, not for the employer.
+  await expect(status).not.toContainText("Alex is unwell");
+  // Ending it early is still the employer's to do.
+  await expect(status.getByRole("link", { name: "End the placement early" })).toBeVisible();
+  // The database refuses a restart from the employer whatever the page shows.
+  await expect(setPlacementStatus(employer, placementId, "in_progress")).rejects.toThrow(
+    "The college paused this placement, so only the college can restart it.",
+  );
+
+  // Once the college restarts it, the employer can pause it again.
+  await setPlacementStatus(college.staff, placementId, "in_progress");
+  await page.reload();
+  await expect(status.getByText("In progress", { exact: true })).toBeVisible();
+  await expect(status.getByRole("link", { name: "Pause the placement" })).toBeVisible();
+  await expect(status).not.toContainText("only the college can restart it");
+});
+
 test("an approved placement that will never start can be ended before it begins", async ({ page }) => {
   const employer = await verifiedEmployer("placement-not-starting");
   const college = await createCollege("placement-not-starting");
@@ -385,6 +417,7 @@ test("a placement the student arranged themselves has no listing or application 
 
   // Once the college approves, it runs like any other placement.
   await decidePlacement(college, placementId);
+  await approvedDaysAgo(placementId, 30);
   await page.reload();
   await statusCard(page).getByRole("button", { name: "Confirm the placement has started" }).click();
   await expect(page.getByRole("status")).toContainText("The placement has started.");
@@ -429,12 +462,17 @@ test("the thread on a placement page works as it does on an application", async 
   // On a placement the college's staff are told about every message.
   expect(await notificationsFor(college.staff.id, "message_received")).toMatchObject({ unread: 1 });
 
-  // A finished placement's thread can still be read and written to.
+  // A placement that ended early: its thread can still be read, and nobody can add to it.
+  // Nor to the application's thread.
   await setPlacementStatus(employer, placementId, "ended_early", "The site has closed.");
   await page.goto(`/employer/placements/${placementId}`);
   await expect(card.getByRole("listitem")).toHaveCount(3);
-  await card.getByLabel("Your message").fill("Thank you for your work, Alex.");
-  await card.getByRole("button", { name: "Send message" }).click();
-  await expect(card.getByRole("status")).toContainText("Your message has been sent.");
-  await expect(card.getByRole("listitem")).toHaveCount(4);
+  await expect(card).toContainText("This conversation is closed");
+  await expect(card).toContainText("This placement ended early, so no more messages can be sent.");
+  await expect(card).toContainText("The student's college can still read it.");
+  await expect(card.getByLabel("Your message")).toHaveCount(0);
+  await page.goto(`/employer/applications/${applicationId}`);
+  await expect(cardCalled(page, /^Messages with/)).toContainText("This placement ended early, so no more messages can be sent.");
+  await expect(cardCalled(page, /^Messages with/).getByLabel("Your message")).toHaveCount(0);
+  await expect(sendMessage(student, threadId, "Can I still ask something?")).rejects.toThrow("This conversation is closed.");
 });

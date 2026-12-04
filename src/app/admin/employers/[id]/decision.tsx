@@ -3,14 +3,15 @@ import { ButtonLink } from "@/components/ui/button";
 import { Notice } from "@/components/ui/display";
 import { ActionForm, CheckboxField, SubmitButton } from "@/components/ui/form";
 import { decisionsFor, type VerificationStatus } from "@/lib/admin/decisions";
-import { SEEN_FIELDS, seenFieldName, type SeenDetails } from "@/lib/admin/verify";
+import { VERSION_FIELDS, type SeenVersions } from "@/lib/admin/verify";
 import { verifyEmployerAction } from "./actions";
 
 type DecisionProps = {
   organisationId: string;
   status: VerificationStatus;
-  // The details on this page that the admin is vouching for, sent back with the form.
-  seen: SeenDetails;
+  // The versions of the details on this page, which the admin is vouching for. They are
+  // sent back with the form. Null when the organisation has no employer details.
+  seen: SeenVersions | null;
   // What is still missing before the employer can be verified. Empty when nothing is.
   needed: string[];
 };
@@ -58,9 +59,8 @@ export function Decision({ organisationId, status, seen, needed }: DecisionProps
             </p>
             <input type="hidden" name="organisation_id" value={organisationId} />
             <input type="hidden" name="seen_status" value={status} />
-            {SEEN_FIELDS.map((field) => (
-              <input key={field} type="hidden" name={seenFieldName(field)} value={seen[field]} />
-            ))}
+            <input type="hidden" name={VERSION_FIELDS.organisation} value={seen?.organisation ?? ""} />
+            <input type="hidden" name={VERSION_FIELDS.employer} value={seen?.employer ?? ""} />
             <CheckboxField
               name="confirm"
               label="I have checked this employer's details and read its documents"

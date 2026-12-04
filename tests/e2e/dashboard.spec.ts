@@ -59,8 +59,9 @@ test("a new organisation is shown its first steps in order, ticked off as they a
   );
   await expect(steps.nth(1).getByRole("link")).toHaveText("Create a listing");
   await expect(steps.nth(1).getByRole("link")).toHaveAttribute("href", "/employer/listings/new");
-  await expect(steps.nth(2)).toContainText("If someone else will help with placements, invite them.");
-  await expect(steps.nth(2).getByRole("link")).toHaveText("Invite a colleague");
+  // Only a verified organisation can invite anyone, so the step says when.
+  await expect(steps.nth(2)).toContainText("You can invite colleagues once your organisation is verified.");
+  await expect(steps.nth(2).getByRole("link")).toHaveText("See your team");
   await expect(steps.nth(2).getByRole("link")).toHaveAttribute("href", "/employer/team");
   // The checks are the first of the steps, and are not said a second time below.
   await expect(page.getByRole("main").getByRole("heading", { name: "Finish your organisation's checks" })).toHaveCount(1);
@@ -96,17 +97,6 @@ test("a new organisation is shown its first steps in order, ticked off as they a
   await expect(steps.nth(1).getByRole("link")).toHaveAttribute("href", "/employer/listings");
   await expect(standing.nth(1)).toHaveText(/^0\s*live listings/);
 
-  // A colleague is invited, then joins.
-  await inviteColleague(employer, "dash-invited");
-  await page.reload();
-  await expect(steps.nth(2).getByRole("heading")).toHaveText(/^Invite a colleague\s*Invited$/);
-  await expect(steps.nth(2)).toContainText("You have invited someone. They have not joined yet.");
-  await expect(steps.nth(2).getByRole("link")).toHaveText("See your team");
-  await addColleague(employer, "dash-joined");
-  await page.reload();
-  await expect(steps.nth(2).getByRole("heading")).toHaveText(/^Invite a colleague\s*Done$/);
-  await expect(steps.nth(2)).toContainText("There are 2 people in your organisation.");
-
   // Once T-Placement has verified the organisation, the first steps are behind it.
   await verifyEmployer(employer, await sharedAdmin());
   await page.reload();
@@ -118,7 +108,8 @@ test("a new organisation is shown its first steps in order, ticked off as they a
   await expect(standing).toHaveCount(2);
 });
 
-test("a verified organisation with no listing yet is pointed at making one", async ({ page }) => {
+test("a verified organisation with no listing yet is pointed at making one, and at inviting colleagues", async ({ page }) => {
+  test.setTimeout(60_000);
   const employer = await verifiedEmployer("dash-verified-new");
   await signIn(page, employer.email);
   const steps = cardCalled(page, "First steps").getByRole("listitem");
@@ -130,6 +121,21 @@ test("a verified organisation with no listing yet is pointed at making one", asy
   await expect(steps.nth(0)).toContainText("Your organisation is verified.");
   await expect(steps.nth(0).getByRole("link")).toHaveCount(0);
   await expect(steps.nth(1)).toContainText("A listing is your advert for a placement. Students can apply once you publish it.");
+  await expect(steps.nth(2)).toContainText("If someone else will help with placements, invite them.");
+  await expect(steps.nth(2).getByRole("link")).toHaveText("Invite a colleague");
+  await expect(steps.nth(2).getByRole("link")).toHaveAttribute("href", "/employer/team");
+
+  // A colleague is invited, then joins.
+  await inviteColleague(employer, "dash-invited");
+  await page.reload();
+  await expect(steps.nth(2).getByRole("heading")).toHaveText(/^Invite a colleague\s*Invited$/);
+  await expect(steps.nth(2)).toContainText("You have invited someone. They have not joined yet.");
+  await expect(steps.nth(2).getByRole("link")).toHaveText("See your team");
+  await addColleague(employer, "dash-joined");
+  await page.reload();
+  await expect(steps.nth(2).getByRole("heading")).toHaveText(/^Invite a colleague\s*Done$/);
+  await expect(steps.nth(2)).toContainText("There are 2 people in your organisation.");
+
   await steps.nth(1).getByRole("link", { name: "Create a listing" }).click();
   await expect(page).toHaveURL("/employer/listings/new");
 });

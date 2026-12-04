@@ -12,10 +12,10 @@ import { isUuid } from "@/lib/documents/files";
 import { siteOrigin } from "@/lib/env";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { MEMBERSHIP_ROLES } from "@/lib/labels";
-import { hasExpired, invitationLink, sendInstruction } from "@/lib/team/invitations";
-import { cancelInvitationHref, changeRoleHref, removeMemberHref, teamHref } from "@/lib/team/links";
+import { hasExpired, invitationLink, sendInstruction, whyCannotInvite } from "@/lib/team/invitations";
+import { cancelInvitationHref, changeRoleHref, leaveOrganisationHref, removeMemberHref, teamHref } from "@/lib/team/links";
 import { TEAM_NOTICES } from "@/lib/team/notices";
-import { listInvitations, listMembers, MEMBERS_PER_PAGE } from "@/lib/team/queries";
+import { adminsUpToTwo, listInvitations, listMembers, MEMBERS_PER_PAGE } from "@/lib/team/queries";
 import { ROLE_HINTS, ROLES } from "@/lib/team/roles";
 import { inviteSomeone } from "./actions";
 
@@ -26,20 +26,26 @@ const ROLE_CHOICES = ROLES.map((role) => [role, MEMBERSHIP_ROLES[role], ROLE_HIN
 // Who is in the organisation. Every member sees the list, with the address each person
 // signs in with, because two people can share a name. The organisation's admins can also
 // invite someone, see the invitations nobody has accepted yet, change a colleague's role
-// and remove a colleague. Everything an admin can press leads to a small page of its own.
+// and remove a colleague. Everything an admin can press leads to a small page of its own,
+// and so does the link everyone has for leaving the organisation.
 export default async function TeamPage({ searchParams }: PageProps<"/employer/team">) {
   const [{ user, organisation, isOrganisationAdmin }, query] = await Promise.all([requireEmployer(), searchParams]);
   const page = pageNumber(query.page);
-  const [{ members, total }, invitations] = await Promise.all([
+  const [{ members, total }, invitations, admins] = await Promise.all([
     listMembers(organisation.id, page),
     // Only admins can read invitations. Nobody else is shown that part of the page.
     isOrganisationAdmin ? listInvitations(organisation.id) : Promise.resolve([]),
+    // An organisation is left with no admin when its only admin's account is deleted.
+    // Its members are then told who can put that right.
+    isOrganisationAdmin ? Promise.resolve(1) : adminsUpToTwo(organisation.id),
   ]);
   // A page number past the end of the list (an old link, or the list got shorter).
   if (members.length === 0 && page > 1) redirect(teamHref());
 
   const origin = siteOrigin();
   const now = new Date();
+  // Only a verified organisation can invite anyone. Until then its admins are told why.
+  const cannotInvite = whyCannotInvite(organisation.status);
   // Straight after inviting someone the address carries the invitation's id, and the page
   // shows its link at the top. Only an invitation of this organisation is ever found here.
   const justInvited = isUuid(query.invited)
@@ -119,26 +125,34 @@ export default async function TeamPage({ searchParams }: PageProps<"/employer/te
 
       {isOrganisationAdmin ? (
         <>
-          <Card className="mt-10 max-w-2xl">
-            <CardTitle>Invite someone</CardTitle>
-            <p className="mt-2 text-sm">
-              We do not email invitations yet. When you invite someone you get a link to send to them yourself.
-            </p>
-            <div className="mt-4">
-              <ActionForm action={inviteSomeone} values={{ role: "member" }}>
-                <TextField
-                  name="email"
-                  type="email"
-                  label="Email address"
-                  hint="The address they will sign in with. The invitation only works for this address."
-                  autoComplete="off"
-                  maxLength={254}
-                />
-                <RadioField name="role" label="Role" options={ROLE_CHOICES} />
-                <SubmitButton pendingLabel="Creating">Create invitation</SubmitButton>
-              </ActionForm>
+          {cannotInvite ? (
+            <div className="mt-10 max-w-2xl">
+              <Notice title={cannotInvite}>
+                <TextLink href="/employer/organisation/verification">See your organisation&apos;s checks</TextLink>
+              </Notice>
             </div>
-          </Card>
+          ) : (
+            <Card className="mt-10 max-w-2xl">
+              <CardTitle>Invite someone</CardTitle>
+              <p className="mt-2 text-sm">
+                We do not email invitations yet. When you invite someone you get a link to send to them yourself.
+              </p>
+              <div className="mt-4">
+                <ActionForm action={inviteSomeone} values={{ role: "member" }}>
+                  <TextField
+                    name="email"
+                    type="email"
+                    label="Email address"
+                    hint="The address they will sign in with. The invitation only works for this address."
+                    autoComplete="off"
+                    maxLength={254}
+                  />
+                  <RadioField name="role" label="Role" options={ROLE_CHOICES} />
+                  <SubmitButton pendingLabel="Creating">Create invitation</SubmitButton>
+                </ActionForm>
+              </div>
+            </Card>
+          )}
 
           <h2 id="invitations" className="mb-4 mt-10 scroll-mt-6 text-xl font-semibold">
             Invitations waiting
@@ -183,9 +197,24 @@ export default async function TeamPage({ searchParams }: PageProps<"/employer/te
         </>
       ) : (
         <div className="mt-8">
-          <Notice title="Only your organisation's admins can invite people, change roles and remove people" />
+          <Notice title="Only your organisation's admins can invite people, change roles and remove people">
+            {admins === 0 ? (
+              <p>
+                {organisation.name} has no admin at the moment, and T-Placement has been told. If you should be its
+                admin, email{" "}
+                <a href="mailto:contact@tplacement.co.uk" className="font-semibold underline underline-offset-4">
+                  contact@tplacement.co.uk
+                </a>
+                .
+              </p>
+            ) : null}
+          </Notice>
         </div>
       )}
+
+      <p className="mt-10 max-w-2xl text-sm">
+        No longer working for {organisation.name}? <TextLink href={leaveOrganisationHref()}>Leave this organisation</TextLink>
+      </p>
     </>
   );
 }

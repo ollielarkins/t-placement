@@ -52,6 +52,9 @@ describe("what a listing needs before it can be published", () => {
     expect(todo({ ...ready, description: `  \n${"x".repeat(49)}\t\r\n ` })).toEqual(["description"]);
     expect(todo({ ...ready, description: "🔧".repeat(50) })).toEqual([]);
     expect(descriptionLength("  two words \n")).toBe(9);
+    // Nothing a person could read, however long: the database counts it as no description.
+    expect(todo({ ...ready, description: "\u200b".repeat(60) })).toEqual(["description"]);
+    expect(descriptionLength("\u200b".repeat(60))).toBe(0);
   });
 
   it("says how far the description has got", () => {
@@ -64,6 +67,7 @@ describe("what a listing needs before it can be published", () => {
 
   it("treats a postcode of spaces as no postcode", () => {
     expect(todo({ ...ready, postcode: "   " })).toEqual(["postcode"]);
+    expect(todo({ ...ready, postcode: "\u200b\u00a0" })).toEqual(["postcode"]);
   });
 
   it("allows no closing date, or one that is today or later, but not one that has passed", () => {

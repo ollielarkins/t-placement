@@ -5,8 +5,8 @@ import {
   applicationRow,
   cardCalled,
   listingRow,
+  moveToCollege,
   notificationsFor,
-  unconfirmedStudent,
   verifiedEmployer,
 } from "./support/pipeline";
 import {
@@ -286,14 +286,17 @@ test("no offer can be made once every place is filled", async ({ page }) => {
 test("a student their college has not confirmed is shown without a college", async ({ page }) => {
   const employer = await verifiedEmployer("application-unconfirmed");
   const college = await createCollege("application-unconfirmed", { name: "Hillside College" });
-  const student = await unconfirmedStudent(college, "Casey Unconfirmed");
+  const student = await createStudent(college, "Casey Unconfirmed");
   const applicationId = await applyTo(student, await publishListing(employer), "");
+  // The student moves to another college, which has not confirmed them yet.
+  await moveToCollege(student, await createCollege("application-moved", { name: "Valley College" }), "Casey Unconfirmed");
   await signIn(page, employer.email);
 
   await page.goto("/employer/applications");
   const row = page.getByRole("row").filter({ hasText: "Casey Unconfirmed" });
   await expect(row.getByRole("cell").nth(2)).toHaveText(/^College not confirmed yet\s*Digital$/);
   await expect(page.getByText("Hillside College")).toHaveCount(0);
+  await expect(page.getByText("Valley College")).toHaveCount(0);
 
   await page.goto(`/employer/applications/${applicationId}`);
   await expect(cardCalled(page, "About the student").getByRole("definition")).toHaveText([
@@ -303,5 +306,6 @@ test("a student their college has not confirmed is shown without a college", asy
     "Digital software development",
   ]);
   await expect(page.getByText("Hillside College")).toHaveCount(0);
+  await expect(page.getByText("Valley College")).toHaveCount(0);
   await expect(cardCalled(page, "Cover note")).toContainText("The student did not write a cover note.");
 });

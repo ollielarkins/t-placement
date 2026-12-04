@@ -38,7 +38,8 @@ export type Known = {
   // An application is known by the title of the listing it is for.
   applications: ReadonlyMap<string, { listingTitle: string | null }>;
   placements: ReadonlyMap<string, { roleTitle: string }>;
-  organisations: ReadonlyMap<string, { name: string }>;
+  // The type, where it was looked up: only an employer has a page on T-Placement's side.
+  organisations: ReadonlyMap<string, { name: string; type?: Enums["organisation_type"] }>;
 };
 
 export const NOTHING_KNOWN: Known = {
@@ -126,6 +127,8 @@ const PLACEMENT_NEWS: Record<string, string> = {
   placement_paused: "has been paused",
   placement_complete: "has been marked as complete",
   placement_ended_early: "has ended early",
+  // To the student's college, when T-Placement suspends the employer of a live placement.
+  placement_employer_suspended: "is with an employer that T-Placement has suspended",
 };
 
 // What T-Placement has decided about an organisation: with its name, and without.
@@ -212,9 +215,25 @@ export function describe(kind: string, payload: unknown, viewer: Viewer, known: 
       return toListing(
         listing ? `T-Placement has paused your listing ${named(listing.title)}.` : "T-Placement has paused one of your listings.",
       );
+    case "listing_pause_lifted":
+      // T-Placement makes live again a listing it had paused. Only T-Placement can.
+      return toListing(
+        listing
+          ? `T-Placement has made your listing ${named(listing.title)} live again.`
+          : "T-Placement has made one of your listings live again.",
+      );
     case "listing_closed":
       return toListing(
         listing ? `T-Placement has closed your listing ${named(listing.title)}.` : "T-Placement has closed one of your listings.",
+      );
+    case "listing_reopened":
+      // A listing that closed because every place was taken, when one of them comes free.
+      // Who can make it live again is on the listing's page: the employer, or only
+      // T-Placement when T-Placement paused it before it filled up.
+      return toListing(
+        listing
+          ? `A place has come free on your listing ${named(listing.title)}. It is paused.`
+          : "A place has come free on one of your listings. It is paused.",
       );
     case "document_checked": {
       const documentKind = typeof data.kind === "string" && Object.hasOwn(DOCUMENT_CHECKED, data.kind) ? data.kind : "other";
@@ -248,6 +267,14 @@ export function describe(kind: string, payload: unknown, viewer: Viewer, known: 
     // To T-Placement's own staff.
     case "employer_signed_up":
       return toEmployerForAdmin(organisation ? `${organisation.name} has signed up as an employer.` : "A new employer has signed up.");
+    case "organisation_without_admin": {
+      // Its only admin left with nobody else in it, or their account was deleted. Only an
+      // employer has a page to put it right on: a college or the DfE has none yet.
+      const text = organisation
+        ? `${organisation.name} has no admin. Nobody there can invite people or change roles.`
+        : "An organisation has no admin. Nobody there can invite people or change roles.";
+      return organisation?.type === "employer" ? toEmployerForAdmin(text) : says(text);
+    }
     case "organisation_resubmitted":
       return toEmployerForAdmin(
         organisation ? `${organisation.name} has asked to be checked again.` : "An employer has asked to be checked again.",

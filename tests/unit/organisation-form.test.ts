@@ -51,6 +51,15 @@ describe("the organisation questions", () => {
     });
   });
 
+  it("treats answers that show as nothing as missing", () => {
+    const invisible = "\u200b\u00a0\ufeff";
+    expect(errorsFor({ ...good, name: invisible, address_line1: invisible, town: invisible })).toEqual({
+      name: "Enter your organisation's name",
+      address_line1: "Enter the first line of the address",
+      town: "Enter a town or city",
+    });
+  });
+
   it("refuses a region that is not on the list", () => {
     expect(errorsFor({ ...good, region: "scotland" })).toEqual({ region: "Choose a region" });
   });

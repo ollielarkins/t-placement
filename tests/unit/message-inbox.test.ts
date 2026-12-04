@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { APPLICATION_STATUSES } from "@/lib/applications/filters";
 import { threadLink } from "@/lib/messages/links";
 import { authorName, sideOf } from "@/lib/messages/names";
-import { aboutThread, firstLine, FIRST_LINE_MAX, mostRecent } from "@/lib/messages/words";
+import { aboutThread, cannotWrite, firstLine, FIRST_LINE_MAX, mostRecent, whyClosed } from "@/lib/messages/words";
+import { PLACEMENT_STATUS } from "@/lib/labels";
 
 describe("the first line of a message, for the list of conversations", () => {
   it("is the whole message when it is one short line", () => {
@@ -66,6 +68,85 @@ describe("what a conversation is about", () => {
     const id = "0b9d6a52-3c1e-4f8a-9a44-2f6f0c1d7e11";
     expect(threadLink({ kind: "application", id })).toBe(`/employer/applications/${id}#messages`);
     expect(threadLink({ kind: "placement", id })).toBe(`/employer/placements/${id}#messages`);
+  });
+});
+
+describe("a conversation about an application or a placement that is over", () => {
+  it("is closed once the employer has said no or the student has withdrawn, and says which", () => {
+    expect(whyClosed("rejected")).toBe(
+      "You told the student this application was not successful, so no more messages can be sent.",
+    );
+    expect(whyClosed("withdrawn")).toBe("The student withdrew this application, so no more messages can be sent.");
+  });
+
+  it("stays open in every other status", () => {
+    for (const status of ["applied", "shortlisted", "offered", "accepted"] as const) {
+      expect(whyClosed(status)).toBeNull();
+    }
+  });
+
+  it("is closed once a placement did not go ahead or ended early, and the placement's reason comes first", () => {
+    expect(whyClosed(null, "rejected")).toBe(
+      "The student's college did not approve this placement, so no more messages can be sent.",
+    );
+    expect(whyClosed("withdrawn", "cancelled")).toBe(
+      "The student cancelled this placement before their college approved it, so no more messages can be sent.",
+    );
+    expect(whyClosed("accepted", "ended_early")).toBe("This placement ended early, so no more messages can be sent.");
+    for (const status of ["awaiting_approval", "approved", "in_progress", "paused", "complete"] as const) {
+      expect(whyClosed(null, status)).toBeNull();
+      expect(whyClosed("accepted", status)).toBeNull();
+    }
+  });
+
+  it("has an answer for every status an application or a placement can have", () => {
+    // If a status is added, these lists have to be looked at again, and so does whyClosed.
+    expect([...APPLICATION_STATUSES].sort()).toEqual(
+      ["accepted", "applied", "offered", "rejected", "shortlisted", "withdrawn"],
+    );
+    expect(Object.keys(PLACEMENT_STATUS).sort()).toEqual(
+      ["approved", "awaiting_approval", "cancelled", "complete", "ended_early", "in_progress", "paused", "rejected"],
+    );
+  });
+});
+
+describe("whether the employer can write in a conversation", () => {
+  const open = { application: "shortlisted", placement: null, organisation: "verified", studentConfirmed: true } as const;
+
+  it("is yes while the conversation is open, the organisation verified and the student confirmed", () => {
+    expect(cannotWrite(open)).toBeNull();
+    expect(cannotWrite({ ...open, application: null, placement: "in_progress" })).toBeNull();
+  });
+
+  it("is no once it is closed, and the college can still read it", () => {
+    expect(cannotWrite({ ...open, application: "rejected" })).toEqual({
+      title: "This conversation is closed",
+      lines: [
+        "You told the student this application was not successful, so no more messages can be sent.",
+        "The student's college can still read it.",
+      ],
+    });
+    // Closed counts first, and the college is not said to read what it cannot.
+    expect(cannotWrite({ ...open, application: "withdrawn", organisation: "suspended", studentConfirmed: false })).toEqual({
+      title: "This conversation is closed",
+      lines: ["The student withdrew this application, so no more messages can be sent."],
+    });
+  });
+
+  it("is no while the organisation is not verified", () => {
+    for (const organisation of ["pending", "rejected", "suspended"] as const) {
+      expect(cannotWrite({ ...open, organisation })).toEqual({
+        title: "You cannot send messages at the moment",
+        lines: ["Your organisation cannot send messages while it is not verified."],
+      });
+    }
+  });
+
+  it("is on hold until the student's college has confirmed them", () => {
+    expect(cannotWrite({ ...open, studentConfirmed: false })).toEqual({
+      title: "This conversation is on hold",
+      lines: ["You can write here once the student's college has confirmed them."],
+    });
   });
 });
 

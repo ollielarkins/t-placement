@@ -19,10 +19,26 @@ export function employerHref(organisationId: string, notice?: string): Route {
   return `/admin/employers/${organisationId}${notice ? `?notice=${notice}` : ""}` as Route;
 }
 
+// The listings on one employer's page, after one of them has been paused or made live.
+export function employerListingsHref(organisationId: string, notice: string): Route {
+  return `/admin/employers/${organisationId}?notice=${notice}#listings` as Route;
+}
+
+// The people on one employer's page, after one of them has been made an admin.
+export function employerPeopleHref(organisationId: string, notice: string): Route {
+  return `/admin/employers/${organisationId}?notice=${notice}#people` as Route;
+}
+
 export function checkDocumentHref(organisationId: string, documentId: string): Route {
   return `/admin/employers/${organisationId}/documents/${documentId}/check` as Route;
 }
 
-export function concernsHref(page = 1): Route {
-  return (page > 1 ? `/admin/concerns?page=${page}` : "/admin/concerns") as Route;
+// The list of concerns. After a concern has been moved on, the address also carries a
+// message to show once (see ADMIN_NOTICES) and goes straight to that concern.
+export function concernsHref(page = 1, after?: { notice: string; concernId: string }): Route {
+  const query = new URLSearchParams();
+  if (page > 1) query.set("page", String(page));
+  if (after) query.set("notice", after.notice);
+  const text = query.toString();
+  return `/admin/concerns${text ? `?${text}` : ""}${after ? `#concern-${after.concernId}` : ""}` as Route;
 }

@@ -14,6 +14,7 @@ import { PLACEMENT_SOURCES, PLACEMENT_STATUS } from "@/lib/labels";
 import { listingLink } from "@/lib/listings/links";
 import { dateRange } from "@/lib/listings/words";
 import { getThread } from "@/lib/messages/thread";
+import { cannotWrite } from "@/lib/messages/words";
 import { neverStarted, placementMoves } from "@/lib/placements/filters";
 import { getHoursLog, getHoursOutcome } from "@/lib/placements/hours";
 import {
@@ -49,7 +50,7 @@ export default async function PlacementPage({ params, searchParams }: PageProps<
   ]);
 
   const { student } = placement;
-  const moves = placementMoves(placement.status);
+  const moves = placementMoves(placement.status, placement.paused_by_side);
   const fields = { placement_id: placement.id };
   const reason = reasonHeading(placement.status);
   // Why "Mark as complete" is not offered yet, when it is not.
@@ -121,6 +122,9 @@ export default async function PlacementPage({ params, searchParams }: PageProps<
                 <p className="mt-1 whitespace-pre-wrap break-words">{placement.status_reason}</p>
               </div>
             ) : null}
+            {placement.status === "paused" && placement.paused_by_side === "college" ? (
+              <p className="mt-3 text-sm">The student&apos;s college paused this placement, so only the college can restart it.</p>
+            ) : null}
             {placement.college_decided_at && !neverStarted(placement.status) ? (
               <p className="mt-3 text-sm text-muted">
                 Approved by the college on {formatDateTime(placement.college_decided_at)}.
@@ -189,6 +193,12 @@ export default async function PlacementPage({ params, searchParams }: PageProps<
               studentName={student.name}
               allHref={placementLink(placement.id, { ...showing, messages: "all", fragment: "messages" })}
               justSent={query.notice === "message-sent"}
+              stopped={cannotWrite({
+                application: null,
+                placement: placement.status,
+                organisation: organisation.status,
+                studentConfirmed: student.college !== null,
+              })}
             />
           </div>
         ) : null}

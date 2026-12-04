@@ -10,11 +10,10 @@ export default function SignUpPage() {
   return (
     <SimplePage title="Create an employer account">
       <p className="mb-6">
-        Offer T Level industry placements to students near you. Start with your name and work email address.
-        We will email you a link to confirm it.
+        Offer T Level industry placements to students near you. Start with your work email address. We will
+        email you a link to confirm it.
       </p>
       <ActionForm action={signUp}>
-        <TextField name="full_name" label="Full name" autoComplete="name" />
         <TextField
           name="email"
           type="email"

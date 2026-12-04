@@ -9,12 +9,13 @@ import { Card, CardTitle, Notice, PageHeader, StatusBadge, TextLink } from "@/co
 import { applicationsLink } from "@/lib/applications/links";
 import { requireEmployer } from "@/lib/auth/session";
 import { formatDateTime } from "@/lib/format";
-import { LISTING_STATUS } from "@/lib/labels";
+import { LISTING_STATUS, LISTING_STATUS_PAUSED_BY_TPLACEMENT } from "@/lib/labels";
 import { closeListingLink, deleteListingLink, editListingLink } from "@/lib/listings/links";
 import { LISTING_NOTICES } from "@/lib/listings/notices";
 import { databaseToday, publishChecks, readyToPublish } from "@/lib/listings/publish";
 import { getListing, type Listing } from "@/lib/listings/queries";
 import { applicationsCount, placesFilled } from "@/lib/listings/words";
+import { isOnHold, ON_HOLD_LISTINGS } from "@/lib/organisations/hold";
 import { pauseListing, publishListing } from "../actions";
 
 export async function generateMetadata({ params }: PageProps<"/employer/listings/[id]">): Promise<Metadata> {
@@ -36,9 +37,17 @@ function statusMeaning(listing: Listing, today: string, organisationVerified: bo
         ? "Students can see this listing, but the closing date has passed so they can no longer apply."
         : "Students can see this listing and apply.";
     case "paused":
-      return "Nobody can apply while this listing is paused.";
+      return listing.pausedByTplacement
+        ? "T-Placement has paused this listing, so nobody can apply. Only T-Placement can make it live again."
+        : "Nobody can apply while this listing is paused.";
     case "closed":
-      return "Nobody else can apply. A closed listing cannot be reopened or changed.";
+      // A listing that closed because every place was taken comes back, paused, if a
+      // student gives up a place, unless the employer has closed it for good. A pause by
+      // T-Placement outlasts the listing filling up.
+      if (!listing.closed_because_full) return "Nobody else can apply. A closed listing cannot be reopened or changed.";
+      return listing.heldByTplacement
+        ? "Every place is taken, so nobody else can apply. T-Placement paused this listing, so if a student gives up their place, it stays paused until T-Placement makes it live again."
+        : "Every place is taken, so nobody else can apply. If a student gives up their place, the listing is paused so that you can fill it again.";
   }
 }
 
@@ -50,9 +59,13 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
   const today = databaseToday();
   const checks = publishChecks(listing, organisation.status, today);
   const canPublish = readyToPublish(checks);
-  const waitingToGoLive = listing.status === "draft" || listing.status === "paused";
+  // A listing T-Placement paused waits for T-Placement, not for the employer.
+  const waitingToGoLive = listing.status === "draft" || (listing.status === "paused" && !listing.pausedByTplacement);
   const fields = { listing_id: listing.id };
   const filled = placesFilled(listing.places, listing.applications.accepted);
+  // While the organisation is on hold, students still read its published listings as they
+  // are, so they cannot be changed. Drafts can.
+  const heldAsItIs = listing.status !== "draft" && isOnHold(organisation);
 
   return (
     <>
@@ -67,23 +80,30 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
           <Card>
             <CardTitle>Status</CardTitle>
             <p className="mt-3">
-              <StatusBadge status={listing.status} labels={LISTING_STATUS} />
+              <StatusBadge
+                status={listing.status}
+                labels={listing.pausedByTplacement ? LISTING_STATUS_PAUSED_BY_TPLACEMENT : LISTING_STATUS}
+              />
             </p>
             <p className="mt-3 text-sm">{statusMeaning(listing, today, organisation.status === "verified")}</p>
+            {listing.heldByTplacement ? (
+              <p className="mt-2 text-sm">
+                To ask about it, email{" "}
+                <a href="mailto:contact@tplacement.co.uk" className="font-semibold text-teal-dark underline underline-offset-4">
+                  contact@tplacement.co.uk
+                </a>
+                .
+              </p>
+            ) : null}
             {listing.status === "live" && organisation.status !== "verified" ? (
               <p className="mt-2 text-sm">
                 <TextLink href="/employer/organisation/verification">See what we need from you</TextLink>
               </p>
             ) : null}
+            {/* A listing closes by itself once every place is taken, whether by a student
+                accepting the last one or by lowering the places to those already taken. */}
             {filled && listing.status !== "draft" ? (
-              <p className="mt-2 text-sm">
-                <span className="font-semibold text-navy">{filled}</span>
-                {/* Only reached by lowering the number of places to those already taken:
-                    the listing does not close by itself then. */}
-                {listing.status === "live" && organisation.status === "verified"
-                  ? " Students can still apply until you pause or close the listing."
-                  : null}
-              </p>
+              <p className="mt-2 text-sm font-semibold text-navy">{filled}</p>
             ) : null}
             {listing.published_at ? (
               <p className="mt-2 text-sm text-muted">First published on {formatDateTime(listing.published_at)}.</p>
@@ -108,6 +128,14 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
               </div>
             ) : null}
 
+            {listing.status === "closed" && listing.closed_because_full ? (
+              <p className="mt-6">
+                <ButtonLink href={closeListingLink(listing.id)} variant="secondary">
+                  Close for good
+                </ButtonLink>
+              </p>
+            ) : null}
+
             {listing.status === "closed" ? null : (
               <div className="mt-6 space-y-3">
                 {waitingToGoLive && canPublish ? (
@@ -120,10 +148,13 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
                     Pause listing
                   </ActionButton>
                 ) : null}
+                {heldAsItIs ? <p className="text-sm">{ON_HOLD_LISTINGS}</p> : null}
                 <p className="flex flex-wrap gap-3">
-                  <ButtonLink href={editListingLink(listing.id)} variant="secondary">
-                    Change listing
-                  </ButtonLink>
+                  {heldAsItIs ? null : (
+                    <ButtonLink href={editListingLink(listing.id)} variant="secondary">
+                      Change listing
+                    </ButtonLink>
+                  )}
                   {listing.status === "draft" ? (
                     <ButtonLink href={deleteListingLink(listing.id)} variant="secondary">
                       Delete draft

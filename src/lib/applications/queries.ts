@@ -150,8 +150,9 @@ export const getApplication = cache(async (organisationId: string, id: string) =
   const [students, thread, placement, accepted, offered] = await Promise.all([
     getStudents([row.student_id]),
     supabase.from("message_threads").select("id").eq("application_id", row.id).maybeSingle(),
-    // An accepted offer has a placement behind it.
-    row.status === "accepted"
+    // An accepted offer has a placement behind it. So may a withdrawn application: the
+    // student accepted, then the placement did not go ahead.
+    row.status === "accepted" || row.status === "withdrawn"
       ? supabase.from("placements").select("id, status").eq("application_id", row.id).maybeSingle()
       : null,
     countWith("accepted"),

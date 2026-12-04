@@ -1,5 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { createEmployer, signIn } from "./support/people";
+import { createAccount, createEmployer, signIn } from "./support/people";
 import {
   alertSaying,
   cardTitled,
@@ -8,10 +9,24 @@ import {
   inWords,
   organisationRow,
   renameOrganisation,
+  rolesIn,
+  statusSaying,
   todayInUk,
   uniqueName,
 } from "./support/trust";
-import { addDocument, createPlatformAdmin, daysFromToday, setSafeguardingLead } from "./support/world";
+import { listingRow } from "./support/pipeline";
+import {
+  addColleague,
+  addConcern,
+  addDocument,
+  concernRow,
+  createPlatformAdmin,
+  createVerifiedEmployer,
+  daysFromToday,
+  deleteAccount,
+  publishListing,
+  setSafeguardingLead,
+} from "./support/world";
 
 // T-Placement's own pages with JavaScript switched off (see playwright.config.ts): checking
 // documents and deciding about an employer have to work as plain web forms.
@@ -69,8 +84,19 @@ test("checking an employer's documents and verifying it with no JavaScript", asy
   await page.getByRole("button", { name: "Verify employer" }).click();
   await expect(alertSaying(page, "These details changed after you opened this page. Check them again.")).toBeVisible();
   await expect(page.getByRole("heading", { name: newName, level: 1 })).toBeVisible();
-  await expect(page.getByLabel("I have checked this employer's details and read its documents")).not.toBeChecked();
   expect((await organisationRow(employer.organisationId)).status).toBe("pending");
+
+  // A new name means the documents are checked again: until then the page does not offer
+  // to verify.
+  await expect(cardTitled(page, "Decision")).toContainText("This employer cannot be verified yet");
+  await expect(page.getByLabel("I have checked this employer's details and read its documents")).toHaveCount(0);
+  expect((await documentsOf(employer.organisationId)).every((document) => document.checked_at === null)).toBe(true);
+  for (const file of ["certificate.pdf", "risk-assessment.pdf"]) {
+    await documents.getByRole("link", { name: `Check this document ${file}` }).click();
+    await expect(page.getByRole("heading", { name: "Check this document" })).toBeVisible();
+    await page.getByRole("button", { name: "Mark as checked" }).click();
+    await expect(page).toHaveURL(`${employerPage}?notice=document-checked`);
+  }
 
   await page.getByLabel("I have checked this employer's details and read its documents").check();
   await page.getByRole("button", { name: "Verify employer" }).click();
@@ -118,4 +144,60 @@ test("rejecting, then suspending after a later verification, with no JavaScript"
   await expect(page).toHaveURL(`${employerPage}?notice=employer-suspended`);
   await expect(page.getByRole("status")).toContainText("This employer has been suspended.");
   expect((await organisationRow(employer.organisationId)).status).toBe("suspended");
+});
+
+test("picking up and closing a concern with no JavaScript", async ({ page }) => {
+  const tpAdmin = await createPlatformAdmin();
+  const reporter = await createAccount("nojs-concern");
+  const tag = randomUUID().slice(0, 8);
+  const concernId = await addConcern(reporter, `Nobody signed the visitors' book. ${tag}`);
+
+  await signIn(page, tpAdmin.email);
+  await page.goto("/admin/concerns");
+  const concern = page.getByRole("main").getByRole("listitem").filter({ hasText: tag });
+  await concern.getByRole("button", { name: "Start looking into it" }).click();
+  await expect(page).toHaveURL(`/admin/concerns?notice=concern-investigating#concern-${concernId}`);
+  await expect(statusSaying(page, "The concern is marked as being looked into by you.")).toBeVisible();
+  await concern.getByRole("button", { name: "Close" }).click();
+  await expect(statusSaying(page, "The concern has been closed.")).toBeVisible();
+  expect((await concernRow(concernId)).status).toBe("closed");
+});
+
+test("pausing an employer's listing and making it live again with no JavaScript", async ({ page }) => {
+  const tpAdmin = await createPlatformAdmin("nojs-pauser");
+  const employer = await createVerifiedEmployer("nojs-paused", uniqueName("Paused Listing"), tpAdmin);
+  const listingId = await publishListing(employer, { title: "Junior CAD technician" });
+
+  await signIn(page, tpAdmin.email);
+  await page.goto(`/admin/employers/${employer.organisationId}`);
+  const row = cardTitled(page, "Listings").getByRole("row").filter({ hasText: "Junior CAD technician" });
+  await row.getByRole("button", { name: "Pause listing" }).click();
+  await expect(page).toHaveURL(`/admin/employers/${employer.organisationId}?notice=listing-paused#listings`);
+  await expect(statusSaying(page, "The listing is paused. Only T-Placement can make it live again.")).toBeVisible();
+  await expect(row.getByText("Paused by T-Placement", { exact: true })).toBeVisible();
+  expect(await listingRow(listingId)).toMatchObject({ status: "paused" });
+
+  await row.getByRole("button", { name: "Make live again" }).click();
+  await expect(page).toHaveURL(`/admin/employers/${employer.organisationId}?notice=listing-live#listings`);
+  await expect(statusSaying(page, "The listing is live again.")).toBeVisible();
+  await expect(row.getByText("Live", { exact: true })).toBeVisible();
+  expect(await listingRow(listingId)).toMatchObject({ status: "live" });
+});
+
+test("making one of an organisation's people its admin, when it has none, with no JavaScript", async ({ page }) => {
+  const tpAdmin = await createPlatformAdmin("nojs-make-admin");
+  const employer = await createVerifiedEmployer("nojs-no-admin", uniqueName("No Admin"), tpAdmin);
+  const member = await addColleague(employer, "nojs-no-admin-member");
+  await deleteAccount(employer);
+
+  await signIn(page, tpAdmin.email);
+  await page.goto(`/admin/employers/${employer.organisationId}`);
+  const people = cardTitled(page, "People");
+  await expect(people).toContainText("This organisation has no admin");
+  await people.getByRole("row").filter({ hasText: member.email }).getByRole("button", { name: "Make admin" }).click();
+  await expect(page).toHaveURL(`/admin/employers/${employer.organisationId}?notice=member-made-admin#people`);
+  await expect(statusSaying(page, "That person is now an admin of this organisation")).toBeVisible();
+  await expect(people).not.toContainText("This organisation has no admin");
+  await expect(people.getByRole("button", { name: "Make admin" })).toHaveCount(0);
+  expect(await rolesIn(employer.organisationId)).toEqual({ [member.id]: "admin" });
 });

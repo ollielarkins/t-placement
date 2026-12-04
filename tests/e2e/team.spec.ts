@@ -6,23 +6,28 @@ import {
   addManyInvitations,
   addManyMembers,
   alertSaying,
+  cardTitled,
   dateInWords,
   expectNoAccess,
   expectPageNotFound,
   expireInvitation,
   invitationsOf,
   invite,
+  leaveOrganisation,
   membersOf,
   momentInWords,
   removeColleague,
+  removePlatformAdmin,
   rolesIn,
   setColleagueRole,
   setHiddenField,
   signedInAs,
   statusSaying,
+  uniqueName,
   waitingInvitationsOf,
 } from "./support/trust";
-import { addColleague } from "./support/world";
+import { notificationsFor, sharedAdmin, verifiedEmployer } from "./support/pipeline";
+import { addColleague, createPlatformAdmin, deleteAccount, setOrganisationStatus, verifyEmployer } from "./support/world";
 
 // The team page: who is in an employer's organisation, and what its admins can do about
 // it. These stories follow an admin inviting, cancelling, changing roles and removing, and
@@ -38,8 +43,46 @@ const newInvitation = (page: Page) => page.getByRole("region", { name: "New invi
 const member = (page: Page) => page.getByRole("radio", { name: /^Member/ });
 const admin = (page: Page) => page.getByRole("radio", { name: /^Admin/ });
 
+test("an organisation can invite colleagues only once it is verified, and is told so until then", async ({ page }) => {
+  test.setTimeout(60_000);
+  const employer = await createEmployer("team-pending", "Not Yet Works Ltd");
+  await signIn(page, employer.email);
+  await page.goto(TEAM);
+  await expect(page.getByRole("heading", { name: "Team", level: 1 })).toBeVisible();
+  await expect(page.getByText("You can invite colleagues once your organisation is verified.")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "See your organisation's checks" })).toHaveAttribute(
+    "href",
+    "/employer/organisation/verification",
+  );
+  await expect(page.getByLabel("Email address")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create invitation" })).toHaveCount(0);
+  // The database refuses too, whoever asks it.
+  await expect(invite(employer, employer.organisationId, newEmail("too-soon"))).rejects.toThrow(
+    "Your organisation cannot send invitations while it is not verified.",
+  );
+
+  // Once verified, the form is there.
+  const admin = await sharedAdmin();
+  await verifyEmployer(employer, admin);
+  await page.reload();
+  await expect(page.getByText("You can invite colleagues once your organisation is verified.")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create invitation" })).toBeVisible();
+
+  // While suspended, it is gone again, and an invitation sent before cannot be used.
+  const waitingEmail = newEmail("sent-before");
+  const sentBefore = await invite(employer, employer.organisationId, waitingEmail);
+  await setOrganisationStatus(admin, employer.organisationId, "suspended", "Checking a complaint.");
+  await page.reload();
+  await expect(page.getByText("You cannot invite anyone while your organisation is suspended.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create invitation" })).toHaveCount(0);
+  await expect(invitationRow(page, waitingEmail)).toBeVisible();
+  const invited = await createAccountAt(waitingEmail, "Robin Waiting");
+  await expect(acceptInvitation(invited, sentBefore.token)).rejects.toThrow("This invitation is invalid or has expired.");
+  expect(await rolesIn(employer.organisationId)).toEqual({ [employer.id]: "admin" });
+});
+
 test("an admin invites a colleague and is given the link to send", async ({ page, baseURL }) => {
-  const employer = await createEmployer("team-invite", "Invite Works Ltd");
+  const employer = await verifiedEmployer("team-invite", "Invite Works Ltd");
   const email = newEmail("invited");
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
 
@@ -122,7 +165,7 @@ test("an admin invites a colleague and is given the link to send", async ({ page
 });
 
 test("a second invitation to an address replaces the first, and someone already in the team cannot be invited", async ({ page }) => {
-  const employer = await createEmployer("team-again");
+  const employer = await verifiedEmployer("team-again");
   const colleague = await addColleague(employer, "already-in");
   const email = newEmail("twice");
   const first = await invite(employer, employer.organisationId, email, "member");
@@ -155,7 +198,7 @@ test("a second invitation to an address replaces the first, and someone already 
 });
 
 test("an admin cancels an invitation after a step to confirm", async ({ page }) => {
-  const employer = await createEmployer("team-cancel");
+  const employer = await verifiedEmployer("team-cancel");
   const email = newEmail("cancelled");
   const kept = newEmail("kept");
   const invitation = await invite(employer, employer.organisationId, email, "admin");
@@ -191,7 +234,7 @@ test("an admin cancels an invitation after a step to confirm", async ({ page }) 
 });
 
 test("an invitation that has run out says so, and one that has been accepted cannot be cancelled", async ({ page }) => {
-  const employer = await createEmployer("team-expired");
+  const employer = await verifiedEmployer("team-expired");
   const expiredEmail = newEmail("ran-out");
   const expired = await invite(employer, employer.organisationId, expiredEmail);
   await expireInvitation(expired.id);
@@ -232,7 +275,7 @@ test("an invitation that has run out says so, and one that has been accepted can
 });
 
 test("with 100 invitations waiting, no more can be made until one is cancelled", async ({ page }) => {
-  const employer = await createEmployer("team-full");
+  const employer = await verifiedEmployer("team-full");
   await addManyInvitations(employer.organisationId, employer, 100);
   const email = newEmail("one-too-many");
 
@@ -258,7 +301,7 @@ test("with 100 invitations waiting, no more can be made until one is cancelled",
 });
 
 test("an admin makes a colleague an admin, and a member again", async ({ page, browser }) => {
-  const employer = await createEmployer("team-roles");
+  const employer = await verifiedEmployer("team-roles");
   const colleague = await addColleague(employer, "promoted");
 
   await signIn(page, employer.email);
@@ -296,7 +339,7 @@ test("an admin makes a colleague an admin, and a member again", async ({ page, b
 });
 
 test("nobody changes their own role or removes themselves", async ({ page }) => {
-  const employer = await createEmployer("team-self");
+  const employer = await verifiedEmployer("team-self");
   const colleague = await addColleague(employer, "the-other-one");
 
   await signIn(page, employer.email);
@@ -326,7 +369,7 @@ test("nobody changes their own role or removes themselves", async ({ page }) => 
 });
 
 test("an admin removes a colleague, who loses access at once", async ({ page, browser }) => {
-  const employer = await createEmployer("team-remove", "Removal Works Ltd");
+  const employer = await verifiedEmployer("team-remove", "Removal Works Ltd");
   const colleague = await addColleague(employer, "leaver");
   const colleaguePage = await signedInAs(browser, colleague);
   await colleaguePage.goto(TEAM);
@@ -370,8 +413,86 @@ test("an admin removes a colleague, who loses access at once", async ({ page, br
   await expectPageNotFound(page);
 });
 
+test("someone leaves their organisation after a step to confirm, but not its only admin while others are in it", async ({
+  page,
+  browser,
+}) => {
+  const tpAdmin = await createPlatformAdmin("tp-admin-leaving");
+  const employer = await verifiedEmployer("team-leave", "Leaving Works Ltd");
+  const toldOfNoAdmin = () => notificationsFor(tpAdmin.id, "organisation_without_admin", { organisation_id: employer.organisationId });
+  const colleague = await addColleague(employer, "leaving");
+  const staying = await addColleague(employer, "staying", "member", "Sam Staying");
+
+  // The only admin is told what to do first, and given nothing to press. The database
+  // refuses them too.
+  await signIn(page, employer.email);
+  await page.goto(TEAM);
+  await page.getByRole("link", { name: "Leave this organisation" }).click();
+  await expect(page).toHaveURL(`${TEAM}/leave`);
+  await expect(page.getByRole("heading", { name: "You cannot leave yet" })).toBeVisible();
+  await expect(page.getByRole("main")).toContainText(
+    "You are the only admin of Leaving Works Ltd, and an organisation always needs at least one. Make a colleague an admin first, then you can leave.",
+  );
+  await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
+  await expect(leaveOrganisation(employer, employer.organisationId)).rejects.toThrow("An organisation needs at least one admin.");
+
+  // A plain member leaves.
+  const colleaguePage = await signedInAs(browser, colleague);
+  await colleaguePage.goto(TEAM);
+  await colleaguePage.getByRole("link", { name: "Leave this organisation" }).click();
+  await expect(colleaguePage.getByRole("heading", { name: "Leave Leaving Works Ltd?" })).toBeVisible();
+  await expect(colleaguePage.getByRole("main")).toContainText(
+    "You will no longer be able to see or change anything that belongs to Leaving Works Ltd: its listings, applications, placements and messages. What you have already done for it stays.",
+  );
+  await expect(colleaguePage.getByRole("main")).not.toContainText("Invitations you sent");
+
+  // Thinking better of it changes nothing.
+  await colleaguePage.getByRole("main").getByRole("link", { name: "Cancel" }).click();
+  await expect(colleaguePage).toHaveURL(TEAM);
+  expect(Object.keys(await rolesIn(employer.organisationId))).toHaveLength(3);
+
+  await colleaguePage.getByRole("link", { name: "Leave this organisation" }).click();
+  await colleaguePage.getByRole("button", { name: "Leave organisation" }).click();
+  await expect(colleaguePage).toHaveURL("/get-started?notice=organisation-left");
+  await expect(statusSaying(colleaguePage, "You have left your organisation. Your account is still open.")).toBeVisible();
+  await expect(colleaguePage.getByRole("heading", { name: "Set up your organisation" })).toBeVisible();
+  expect(await rolesIn(employer.organisationId)).toEqual({ [employer.id]: "admin", [staying.id]: "member" });
+  for (const path of ["/employer", TEAM, `${TEAM}/leave`]) {
+    await colleaguePage.goto(path);
+    await expect(colleaguePage).toHaveURL("/get-started");
+  }
+  await colleaguePage.context().close();
+
+  // With two admins, each is offered the form. An admin who leaves takes the invitations
+  // they sent with them. Whoever presses second is then the only admin, and is refused.
+  const second = await addColleague(employer, "second-admin", "admin", "Ashley Second");
+  const invitation = await invite(second, employer.organisationId, newEmail("left-behind"));
+  await page.goto(`${TEAM}/leave`);
+  await expect(page.getByRole("heading", { name: "Leave Leaving Works Ltd?" })).toBeVisible();
+  await expect(page.getByRole("main")).toContainText("Invitations you sent that nobody has accepted will stop working.");
+  await leaveOrganisation(second, employer.organisationId);
+  expect((await invitationsOf(employer.organisationId)).map((row) => row.id)).not.toContain(invitation.id);
+  await page.getByRole("button", { name: "Leave organisation" }).click();
+  await expect(alertSaying(page, "An organisation needs at least one admin.")).toBeVisible();
+  expect(await rolesIn(employer.organisationId)).toEqual({ [employer.id]: "admin", [staying.id]: "member" });
+
+  // Once nobody else is in it, the last person can leave: nobody is kept in an organisation.
+  // They are told what that leaves behind, and T-Placement is told.
+  await leaveOrganisation(staying, employer.organisationId);
+  await page.goto(`${TEAM}/leave`);
+  await expect(page.getByRole("heading", { name: "Leave Leaving Works Ltd?" })).toBeVisible();
+  await expect(page.getByRole("main")).toContainText(
+    "You are the only person in Leaving Works Ltd, so nobody will be left to look after it. Its listings stay as they are until T-Placement looks at it, so close any that students should no longer apply to first. T-Placement will be told.",
+  );
+  await page.getByRole("button", { name: "Leave organisation" }).click();
+  await expect(page).toHaveURL("/get-started?notice=organisation-left");
+  await expect(page.getByRole("heading", { name: "Set up your organisation" })).toBeVisible();
+  expect(await rolesIn(employer.organisationId)).toEqual({});
+  expect(await toldOfNoAdmin()).toEqual({ total: 1, unread: 1 });
+});
+
 test("removing someone who has already gone says that nobody was removed", async ({ page }) => {
-  const employer = await createEmployer("team-gone");
+  const employer = await verifiedEmployer("team-gone");
   const secondAdmin = await addColleague(employer, "second-admin", "admin", "Ashley Second");
   const colleague = await addColleague(employer, "already-gone");
 
@@ -396,7 +517,7 @@ test("removing someone who has already gone says that nobody was removed", async
 });
 
 test("a member who is not an admin sees the team and can change nothing", async ({ page }) => {
-  const employer = await createEmployer("team-member-view");
+  const employer = await verifiedEmployer("team-member-view");
   const plain = await addColleague(employer, "plain-member");
   const other = await addColleague(employer, "other-member", "member", "Ashley Other");
   const invitation = await invite(employer, employer.organisationId, newEmail("not-shown"));
@@ -413,10 +534,10 @@ test("a member who is not an admin sees the team and can change nothing", async 
   await expect(personRow(page, other.email)).toContainText("Ashley Other");
   await expect(people(page).getByText("(you)")).toHaveCount(1);
 
-  // Told who can change things, and given nothing to press.
+  // Told who can change things, and given nothing to press but the way out.
   await expect(page.getByText("Only your organisation's admins can invite people, change roles and remove people")).toBeVisible();
   await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
-  await expect(page.getByRole("main").getByRole("link")).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("link")).toHaveText(["Leave this organisation"]);
   await expect(page.getByRole("columnheader", { name: "Action" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Invite someone" })).toHaveCount(0);
 
@@ -436,8 +557,103 @@ test("a member who is not an admin sees the team and can change nothing", async 
   }
 });
 
+test("an organisation that has lost its only admin: its member is told, and T-Placement makes them its admin", async ({
+  page,
+  browser,
+}) => {
+  const tpAdmin = await createPlatformAdmin("tp-admin-no-admin");
+  const name = uniqueName("No Admin Works");
+  const employer = await verifiedEmployer("team-no-admin", name);
+  const toldOfNoAdmin = () => notificationsFor(tpAdmin.id, "organisation_without_admin", { organisation_id: employer.organisationId });
+  const plain = await addColleague(employer, "no-admin-member");
+  const leaver = await addColleague(employer, "no-admin-leaver", "member", "Lee Leaving");
+  // T-Placement deletes the only admin's account. The organisation and its members stay, and
+  // T-Placement's admins are told.
+  await deleteAccount(employer);
+  expect(await toldOfNoAdmin()).toEqual({ total: 1, unread: 1 });
+
+  // A member can still leave: nobody is kept in an organisation. T-Placement has been told
+  // already, and is not told again.
+  const leaverPage = await signedInAs(browser, leaver);
+  await leaverPage.goto(`${TEAM}/leave`);
+  await expect(leaverPage.getByRole("heading", { name: `Leave ${name}?` })).toBeVisible();
+  await leaverPage.getByRole("button", { name: "Leave organisation" }).click();
+  await expect(leaverPage).toHaveURL("/get-started?notice=organisation-left");
+  await leaverPage.context().close();
+  expect(await rolesIn(employer.organisationId)).toEqual({ [plain.id]: "member" });
+  expect(await toldOfNoAdmin()).toEqual({ total: 1, unread: 1 });
+
+  await signIn(page, plain.email);
+  await page.goto(TEAM);
+  await expect(personRow(page, plain.email)).toContainText("Robin Colleague (you)");
+  await expect(personRow(page, employer.email)).toHaveCount(0);
+  await expect(page.getByText("Only your organisation's admins can invite people, change roles and remove people")).toBeVisible();
+  await expect(page.getByText(/has no admin at the moment/)).toHaveText(
+    `${name} has no admin at the moment, and T-Placement has been told. If you should be its admin, email contact@tplacement.co.uk.`,
+  );
+  await expect(page.getByRole("main").getByRole("link")).toHaveText(["contact@tplacement.co.uk", "Leave this organisation"]);
+  await expect(page.getByRole("main").getByRole("link", { name: "contact@tplacement.co.uk" })).toHaveAttribute(
+    "href",
+    "mailto:contact@tplacement.co.uk",
+  );
+
+  // The admin follows the notification to the employer's page and makes the member its admin.
+  const adminPage = await signedInAs(browser, tpAdmin);
+  await adminPage.goto("/notifications");
+  const told = adminPage.getByRole("listitem").filter({ hasText: `${name} has no admin. Nobody there can invite people or change roles.` });
+  await told.getByRole("button", { name: "View employer" }).click();
+  await expect(adminPage).toHaveURL(`/admin/employers/${employer.organisationId}`);
+  const peopleCard = cardTitled(adminPage, "People");
+  await expect(peopleCard).toContainText("This organisation has no admin");
+  await peopleCard.getByRole("row").filter({ hasText: plain.email }).getByRole("button", { name: "Make admin" }).click();
+  await expect(adminPage).toHaveURL(`/admin/employers/${employer.organisationId}?notice=member-made-admin#people`);
+  await expect(statusSaying(adminPage, "That person is now an admin of this organisation")).toBeVisible();
+  await expect(peopleCard).not.toContainText("This organisation has no admin");
+  await expect(peopleCard.getByRole("button", { name: "Make admin" })).toHaveCount(0);
+  expect(await rolesIn(employer.organisationId)).toEqual({ [plain.id]: "admin" });
+  await adminPage.context().close();
+
+  // The member now runs the organisation.
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Invite someone" })).toBeVisible();
+  await expect(page.getByText(/has no admin at the moment/)).toHaveCount(0);
+});
+
+test("only T-Placement's admins make someone an organisation's admin, and only someone in it", async ({ page }) => {
+  const tpAdmin = await createPlatformAdmin("tp-admin-make-admin");
+  const employer = await verifiedEmployer("make-admin-mine");
+  const plain = await addColleague(employer, "make-admin-member");
+  const other = await verifiedEmployer("make-admin-other");
+  await deleteAccount(employer);
+
+  // A form sent for someone in another organisation changes nothing there or here.
+  await signIn(page, tpAdmin.email);
+  await page.goto(`/admin/employers/${employer.organisationId}`);
+  const row = cardTitled(page, "People").getByRole("row").filter({ hasText: plain.email });
+  await row.locator('input[type="hidden"][name="user_id"]').evaluate((input, next) => {
+    (input as HTMLInputElement).value = next;
+  }, other.id);
+  await row.getByRole("button", { name: "Make admin" }).click();
+  await expect(alertSaying(page, "That person is not in your organisation.")).toBeVisible();
+  expect(await rolesIn(employer.organisationId)).toEqual({ [plain.id]: "member" });
+  expect(await rolesIn(other.organisationId)).toEqual({ [other.id]: "admin" });
+
+  // Someone who stops being an admin while the page is open is turned away when they press.
+  await page.reload();
+  await removePlatformAdmin(tpAdmin);
+  await cardTitled(page, "People").getByRole("button", { name: "Make admin" }).click();
+  await expectNoAccess(page);
+  expect(await rolesIn(employer.organisationId)).toEqual({ [plain.id]: "member" });
+
+  // And the organisation's own member is not let in.
+  await page.context().clearCookies();
+  await signIn(page, plain.email);
+  await page.goto(`/admin/employers/${employer.organisationId}`);
+  await expectNoAccess(page);
+});
+
 test("someone who stops being an admin while a form is open is refused when they send it", async ({ page }) => {
-  const employer = await createEmployer("team-demoted");
+  const employer = await verifiedEmployer("team-demoted");
   const colleague = await addColleague(employer, "second-admin", "admin");
   const bystander = await addColleague(employer, "bystander", "member", "Ashley Bystander");
   const invitation = await invite(employer, employer.organisationId, newEmail("still-waiting"));
@@ -484,8 +700,8 @@ test("someone who stops being an admin while a form is open is refused when they
 
 test("another employer cannot see or change an organisation's team", async ({ page }) => {
   const [owner, other] = await Promise.all([
-    createEmployer("team-owner", "Owner Works Ltd"),
-    createEmployer("team-other", "Other Works Ltd"),
+    verifiedEmployer("team-owner", "Owner Works Ltd"),
+    verifiedEmployer("team-other", "Other Works Ltd"),
   ]);
   const [theirMember, myMember] = await Promise.all([
     addColleague(owner, "their-member", "member", "Jordan Theirs"),
@@ -542,6 +758,9 @@ test("another employer cannot see or change an organisation's team", async ({ pa
   await page.getByRole("button", { name: "Cancel this invitation" }).click();
   await expect(alertSaying(page, "That invitation no longer exists. It may have been cancelled already.")).toBeVisible();
 
+  // Leaving only ever takes someone out of their own organisation.
+  await expect(leaveOrganisation(myMember, owner.organisationId)).rejects.toThrow("You are not in that organisation.");
+
   expect(await rolesIn(owner.organisationId)).toEqual({ [owner.id]: "admin", [theirMember.id]: "member" });
   expect(await rolesIn(other.organisationId)).toEqual({ [other.id]: "admin", [myMember.id]: "member" });
   expect((await waitingInvitationsOf(owner.organisationId)).map((row) => row.id)).toEqual([theirInvitation.id]);
@@ -549,7 +768,7 @@ test("another employer cannot see or change an organisation's team", async ({ pa
 });
 
 test("a long team is shown 50 to a page", async ({ page }) => {
-  const employer = await createEmployer("team-paged");
+  const employer = await verifiedEmployer("team-paged");
   const crowd = await addManyMembers(employer.organisationId, 51);
   const last = crowd[50];
 
@@ -584,7 +803,7 @@ test("a long team is shown 50 to a page", async ({ page }) => {
 });
 
 test("a signed-out visitor is sent to sign in", async ({ page }) => {
-  const employer = await createEmployer("team-signed-out");
+  const employer = await verifiedEmployer("team-signed-out");
   const colleague = await addColleague(employer, "seen-by-nobody");
   const invitation = await invite(employer, employer.organisationId, newEmail("unseen"));
 
@@ -593,6 +812,7 @@ test("a signed-out visitor is sent to sign in", async ({ page }) => {
     `${TEAM}/members/${colleague.id}/role`,
     `${TEAM}/members/${colleague.id}/remove`,
     `${TEAM}/invitations/${invitation.id}/cancel`,
+    `${TEAM}/leave`,
   ]) {
     await page.goto(path);
     await expect(page).toHaveURL(`/sign-in?next=${encodeURIComponent(path)}`);
@@ -600,12 +820,12 @@ test("a signed-out visitor is sent to sign in", async ({ page }) => {
 });
 
 test("someone with an account and no organisation is sent to set one up", async ({ page }) => {
-  const employer = await createEmployer("team-no-org");
+  const employer = await verifiedEmployer("team-no-org");
   const colleague = await addColleague(employer, "soon-removed");
   await removeColleague(employer, employer.organisationId, colleague);
 
   await signIn(page, colleague.email);
-  for (const path of [TEAM, `${TEAM}/members/${employer.id}/role`, `${TEAM}/members/${employer.id}/remove`]) {
+  for (const path of [TEAM, `${TEAM}/members/${employer.id}/role`, `${TEAM}/members/${employer.id}/remove`, `${TEAM}/leave`]) {
     await page.goto(path);
     await expect(page).toHaveURL("/get-started");
   }

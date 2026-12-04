@@ -1,7 +1,11 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   emailField,
   fullNameField,
+  isBlank,
+  readableLength,
   newPasswordField,
   normalisePostcode,
   optionalText,
@@ -11,6 +15,88 @@ import {
 
 const firstMessage = (result: { success: boolean; error?: { issues: { message: string }[] } }) =>
   result.success ? null : result.error?.issues[0]?.message;
+
+// Shows as nothing on a page, and gets past JavaScript's trim(): a zero-width space, a
+// no-break space, a byte order mark and a Hangul filler.
+const INVISIBLE = "\u200b \u00a0\ufeff\u3164\u200b";
+
+describe("text a person can read", () => {
+  it.each([
+    ["nothing", undefined],
+    ["null", null],
+    ["an empty answer", ""],
+    ["spaces, tabs and line breaks", " \t\r\n "],
+    ["a zero-width space", "\u200b"],
+    ["a mix of invisible characters", INVISIBLE],
+    ["a right-to-left mark and a word joiner", "\u200f\u2060"],
+  ])("counts %s as blank, as the database does", (_what, value) => {
+    expect(isBlank(value)).toBe(true);
+  });
+
+  it.each(["a", " a ", `${INVISIBLE}x`, "🔧", "٠", "名"])("counts %j as something to read", (value) => {
+    expect(isBlank(value)).toBe(false);
+  });
+
+  it("asks for a full name when the name cannot be read", () => {
+    expect(firstMessage(fullNameField.safeParse(INVISIBLE))).toBe("Enter your full name");
+  });
+
+  // What the second review got past the database's first list.
+  it.each([
+    ["three Braille pattern blanks", "\u2800\u2800\u2800"],
+    ["a variation selector", "\ufe0f"],
+    ["a tag space", "\u{e0020}"],
+    ["a next-line character", "\u0085"],
+  ])("counts %s as blank", (_what, value) => {
+    expect(isBlank(value)).toBe(true);
+  });
+
+  it("counts the characters a person can read, with the spaces between words", () => {
+    expect(readableLength("  two  words \n")).toBe(10);
+    expect(readableLength(`${"a".repeat(49)}${"\u200b".repeat(10)}`)).toBe(49);
+    expect(readableLength(`${"a".repeat(45)}${"\u00a0".repeat(10)}`)).toBe(45);
+    expect(readableLength(`a${"\u00a0".repeat(3)}b`)).toBe(5);
+    // An emoji is one character, as the database counts; its variation selector and the
+    // tags of a flag are not counted.
+    expect(readableLength("🔧")).toBe(1);
+    expect(readableLength("\u2764\ufe0f")).toBe(1);
+    expect(readableLength("\u{1f3f4}\u{e0067}\u{e0062}\u{e0077}\u{e006c}\u{e0073}\u{e007f}")).toBe(1);
+    expect(readableLength(null)).toBe(0);
+  });
+});
+
+// The database's own rule, read from its migration. Every character is put through both, and
+// each must be read, white space or invisible to the one exactly as to the other.
+describe("what a person can read, compared with the database for every character", () => {
+  const sql = readFileSync(
+    fileURLToPath(new URL("../../supabase/migrations/20261204102600_blank_means_nothing_to_read.sql", import.meta.url)),
+    "utf8",
+  );
+  const body = sql.slice(sql.indexOf("create function private.readable_length"));
+  const classes = [...body.matchAll(/'(\^?)(\[[^\]]+\])\+/g)].map((match) => match[2] ?? "");
+  // Postgres writes a character beyond the first 65,536 as \U0001d159; JavaScript as \u{1d159}.
+  const asJavaScript = (pattern: string) =>
+    new RegExp(`^${pattern.replace(/\\U([0-9a-fA-F]{8})/g, (_all, hex: string) => `\\u{${hex.replace(/^0+/, "")}}`)}$`, "u");
+
+  it("finds the database's two lists", () => {
+    expect(classes).toHaveLength(2);
+  });
+
+  it("agrees on every character", () => {
+    const [invisible, space] = classes.map(asJavaScript);
+    if (!invisible || !space) throw new Error("The database's lists were not found");
+    const differences: string[] = [];
+    for (let point = 1; point <= 0x10ffff; point += 1) {
+      if (point >= 0xd800 && point <= 0xdfff) continue;
+      const character = String.fromCodePoint(point);
+      const database = invisible.test(character) ? "invisible" : space.test(character) ? "space" : "read";
+      const app =
+        readableLength(`a${character}a`) === 2 ? "invisible" : readableLength(character) === 0 ? "space" : "read";
+      if (database !== app) differences.push(`U+${point.toString(16).padStart(4, "0")}: database ${database}, app ${app}`);
+    }
+    expect(differences.slice(0, 20)).toEqual([]);
+  });
+});
 
 describe("email addresses", () => {
   it("accepts an ordinary address", () => {

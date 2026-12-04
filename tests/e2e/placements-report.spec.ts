@@ -1,14 +1,15 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { signIn } from "./support/people";
+import { signedInAs } from "./support/trust";
 import {
   alertSaying,
   cardCalled,
+  moveToCollege,
   notificationsFor,
   reportsAbout,
   setHiddenField,
   sharedAdmin,
   toldOfReport,
-  unconfirmedStudent,
   verifiedEmployer,
 } from "./support/pipeline";
 import {
@@ -22,6 +23,7 @@ import {
   publishListing,
   reportConcern,
   setApplicationStatus,
+  setCollegeStatus,
 } from "./support/world";
 
 // "Report a concern" about a placement: the page a worried person lands on, what it tells
@@ -92,6 +94,13 @@ test("a concern is sent to T-Placement and the student's college, and confirmed"
   await expect(page.getByLabel("What happened?")).toHaveValue(tooLong);
   await expect(page.getByLabel("Health and safety")).toBeChecked();
   await expect(page.getByText("Choose what kind of concern it is")).toHaveCount(0);
+  await expect(page.getByText("Say what happened")).toHaveCount(0);
+  expect(await reportsAbout(placementId)).toEqual([]);
+
+  // Characters that show as nothing do not say what happened either.
+  await fillReport(page, "Health and safety", "\u2800\u200b\u2800");
+  await page.getByRole("button", { name: "Send report" }).click();
+  await expect(page.getByText("Say what happened")).toBeVisible();
   expect(await reportsAbout(placementId)).toEqual([]);
 
   // Sent: the words arrive exactly as written, and nothing in them is run as HTML.
@@ -138,6 +147,36 @@ test("a concern is sent to T-Placement and the student's college, and confirmed"
   await expect(page).toHaveURL(`/employer/placements/${placementId}`);
 });
 
+test("a concern raised while the student's college is suspended reaches its staff once the college is verified again", async ({
+  page,
+  browser,
+}) => {
+  const employer = await verifiedEmployer("report-college-away");
+  const college = await createCollege("report-college-away");
+  const { placementId } = await placeStudent({ employer, college, student: await createStudent(college) });
+  const admin = await sharedAdmin();
+  await setCollegeStatus(admin, college.id, "suspended", "Its safeguarding lead has left.");
+
+  await signIn(page, employer.email);
+  await page.goto(`/employer/placements/${placementId}/report`);
+  await fillReport(page, "Health and safety", "The guard on the press was missing all week.");
+  await page.getByRole("button", { name: "Send report" }).click();
+  await expect(page.getByRole("heading", { name: "Your report has been sent", level: 1 })).toBeVisible();
+  // A suspended college reads no concerns, so it is not told of this one. T-Placement is.
+  const [report] = await reportsAbout(placementId);
+  expect((await toldOfReport(String(report?.id))).map((person) => person.userId)).toContain(admin.id);
+  expect(await notificationsFor(college.staff.id, "report_raised")).toEqual({ total: 0, unread: 0 });
+
+  // Verified again, its staff are told of it, once.
+  await setCollegeStatus(admin, college.id, "verified");
+  expect(await notificationsFor(college.staff.id, "report_raised")).toEqual({ total: 1, unread: 1 });
+  const staffPage = await signedInAs(browser, college.staff);
+  await staffPage.goto("/notifications");
+  await expect(staffPage.getByRole("main")).toContainText("Someone has raised a concern about health and safety.");
+  await expect(staffPage.getByRole("main")).not.toContainText("guard on the press");
+  await staffPage.context().close();
+});
+
 test("the same report sent twice is received once", async ({ page }) => {
   const employer = await verifiedEmployer("report-twice");
   const college = await createCollege("report-twice");
@@ -176,13 +215,37 @@ test("the same report sent twice is received once", async ({ page }) => {
   await expect(cardCalled(page, "What you sent").getByText(words)).toBeVisible();
 });
 
+test("the longest report there can be, in letters that take more than one byte, is sent and confirmed", async ({ page }) => {
+  const employer = await verifiedEmployer("report-long");
+  const college = await createCollege("report-long");
+  const { placementId } = await placeStudent({ employer, college, student: await createStudent(college) });
+  await signIn(page, employer.email);
+  // 5,000 characters, the most a report can hold. Written into a web address, they would not fit.
+  const words = `${"Gwelais i'r gard ar goll: ŵ ŷ â ê î ô û. ".repeat(130).slice(0, 4999)}.`;
+  expect(words).toHaveLength(5000);
+
+  await page.goto(`/employer/placements/${placementId}/report`);
+  await fillReport(page, "Health and safety", words);
+  await page.getByRole("button", { name: "Send report" }).click();
+  await expect(page.getByRole("heading", { name: "Your report has been sent", level: 1 })).toBeVisible();
+  const reports = await reportsAbout(placementId);
+  expect(reports.map((report) => report.body)).toEqual([words]);
+  expect(page.url()).toContain(`sent=${String(reports[0]?.id)}`);
+  expect(await cardCalled(page, "What you sent").locator("span.whitespace-pre-wrap").textContent()).toBe(words);
+});
+
 test("when the college has not confirmed the student, the page says the college is not told", async ({ page }) => {
   const employer = await verifiedEmployer("report-unconfirmed");
-  const college = await createCollege("report-unconfirmed", { name: "Unconfirming Test College" });
-  const student = await unconfirmedStudent(college, "Casey Unconfirmed");
+  const college = await createCollege("report-unconfirmed", { name: "Refusing Test College" });
+  const student = await createStudent(college, "Casey Unconfirmed");
   const applicationId = await applyTo(student, await publishListing(employer));
   await setApplicationStatus(employer, applicationId, "offered");
   const placementId = await acceptOffer(student, applicationId);
+  // The college refuses the placement, and the student moves to another college, which has
+  // not confirmed them yet. (A placement under way always has a confirmed student.)
+  await decidePlacement(college, placementId, false, "We are not sure this employer suits this student.");
+  const newCollege = await createCollege("report-moved", { name: "Unconfirming Test College" });
+  await moveToCollege(student, newCollege, "Casey Unconfirmed");
   await signIn(page, employer.email);
 
   await page.goto(`/employer/placements/${placementId}/report`);
@@ -205,6 +268,7 @@ test("when the college has not confirmed the student, the page says the college 
   expect(notified.length).toBeGreaterThan(0);
   expect(notified.filter((person) => person.role !== "admin")).toEqual([]);
   expect(await notificationsFor(college.staff.id, "report_raised")).toEqual({ total: 0, unread: 0 });
+  expect(await notificationsFor(newCollege.staff.id, "report_raised")).toEqual({ total: 0, unread: 0 });
 });
 
 test("a concern can be raised whatever became of the placement, by any member", async ({ page }) => {

@@ -5,8 +5,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { canDecide, DECISION_STATUS, STATUS_CHANGED, statusFrom, type Decision } from "@/lib/admin/decisions";
 import { insuranceCheckSchema, reasonSchema, verifyConfirmSchema } from "@/lib/admin/forms";
-import { employerHref } from "@/lib/admin/links";
-import { seenDetailsFrom, verifyEmployer } from "@/lib/admin/verify";
+import { employerHref, employerListingsHref, employerPeopleHref } from "@/lib/admin/links";
+import { seenVersionsFrom, verifyEmployer } from "@/lib/admin/verify";
 import { requireAdmin } from "@/lib/auth/session";
 import { isUuid } from "@/lib/documents/files";
 import { userMessage } from "@/lib/errors";
@@ -14,7 +14,8 @@ import { formError, parseForm, type FormState } from "@/lib/forms";
 import { createClient, type ServerClient } from "@/lib/supabase/server";
 
 // What T-Placement's admins do to an employer: check its documents, then verify, reject or
-// suspend it.
+// suspend it, pause one of its listings or make it live again, and make one of its people an
+// admin when it has none.
 //
 // Every action checks for itself that the person is an admin (anyone else gets the "you do
 // not have access" page), and the database's own functions check again. Nothing here trusts
@@ -51,12 +52,12 @@ async function statusProblem(
   return null;
 }
 
-// Verify. The form carries the details the admin was shown; verifyEmployer refuses if the
-// employer has changed any of them since.
+// Verify. The form carries the versions of the details the admin was shown, and the
+// database refuses if the employer has changed anything since.
 export async function verifyEmployerAction(_state: FormState, formData: FormData): Promise<FormState> {
   await requireAdmin();
   const organisationId = formData.get("organisation_id");
-  const seen = seenDetailsFrom(formData);
+  const seen = seenVersionsFrom(formData);
   if (!isUuid(organisationId) || !seen) return formError(OUT_OF_DATE);
 
   const confirmed = parseForm(verifyConfirmSchema, formData);
@@ -133,4 +134,68 @@ export async function checkDocumentAction(_state: FormState, formData: FormData)
   if (error) return formError(userMessage(error), formData);
 
   changedGoTo(employerHref(found.data.organisation_id, "document-checked"));
+}
+
+// T-Placement pauses one of an employer's listings, or holds one the employer had paused.
+// Either way only T-Placement can make it live again, and the employer's people are told.
+export async function pauseListingAction(_state: FormState, formData: FormData): Promise<FormState> {
+  return changeListing("paused", formData);
+}
+
+// T-Placement makes live again a listing it paused. The database checks that the listing
+// could go live (the employer verified, its insurance checked and in date, the listing
+// complete) and tells the employer's people.
+export async function makeListingLiveAction(_state: FormState, formData: FormData): Promise<FormState> {
+  return changeListing("live", formData);
+}
+
+async function changeListing(status: "paused" | "live", formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  const organisationId = formData.get("organisation_id");
+  const listingId = formData.get("listing_id");
+  if (!isUuid(organisationId) || !isUuid(listingId)) return formError(OUT_OF_DATE);
+
+  const supabase = await createClient();
+  // The listing must be this employer's, so that the page the admin returns to is the one
+  // the listing is on. A form that mixes two employers is refused.
+  const found = await supabase
+    .from("listings")
+    .select("status, tplacement_pause:listing_pauses(paused_at)")
+    .eq("id", listingId)
+    .eq("employer_id", organisationId)
+    .maybeSingle();
+  if (found.error) return formError(userMessage(found.error));
+  if (!found.data) return formError("Listing not found.");
+
+  const notice = status === "paused" ? "listing-paused" : "listing-live";
+  // Already as asked, by another admin or an earlier press of the button: nothing changes,
+  // and that is not an error.
+  const pausedByTplacement = found.data.status === "paused" && found.data.tplacement_pause !== null;
+  if (status === "paused" ? pausedByTplacement : found.data.status === "live") {
+    changedGoTo(employerListingsHref(organisationId, notice));
+  }
+
+  const { error } = await supabase.rpc("set_listing_status", { p_listing_id: listingId, p_status: status });
+  if (error) return formError(userMessage(error));
+
+  changedGoTo(employerListingsHref(organisationId, notice));
+}
+
+// T-Placement makes one of an organisation's people its admin. Offered when the organisation
+// has no admin (its only admin's account was deleted), so that someone can run it again.
+export async function makeAdminAction(_state: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  const organisationId = formData.get("organisation_id");
+  const userId = formData.get("user_id");
+  if (!isUuid(organisationId) || !isUuid(userId)) return formError(OUT_OF_DATE);
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_membership_role", {
+    p_organisation_id: organisationId,
+    p_user_id: userId,
+    p_role: "admin",
+  });
+  if (error) return formError(userMessage(error));
+
+  changedGoTo(employerPeopleHref(organisationId, "member-made-admin"));
 }

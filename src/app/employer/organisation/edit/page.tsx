@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
-import { forbidden, notFound } from "next/navigation";
+import { forbidden, notFound, redirect } from "next/navigation";
 import { OrganisationFields } from "@/components/organisation-fields";
 import { ButtonLink } from "@/components/ui/button";
-import { Card, Details, PageHeader } from "@/components/ui/display";
+import { Card, Details, Notice, PageHeader } from "@/components/ui/display";
 import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { requireEmployer } from "@/lib/auth/session";
 import { getEmployerOrganisation } from "@/lib/employer/organisation";
+import { isOnHold } from "@/lib/organisations/hold";
 import { saveOrganisation } from "../actions";
 
 export const metadata: Metadata = { title: "Change your organisation's details" };
@@ -13,6 +14,8 @@ export const metadata: Metadata = { title: "Change your organisation's details" 
 export default async function EditOrganisationPage() {
   const { organisation: mine, isOrganisationAdmin } = await requireEmployer();
   if (!isOrganisationAdmin) forbidden();
+  // While the organisation is on hold its details cannot be changed. Its page says so.
+  if (isOnHold(mine)) redirect("/employer/organisation");
   const organisation = await getEmployerOrganisation(mine.id);
   if (!organisation) notFound();
   const locked = organisation.status === "verified" || organisation.status === "suspended";
@@ -44,7 +47,16 @@ export default async function EditOrganisationPage() {
               .
             </p>
           </div>
-        ) : null}
+        ) : (
+          // While we have not verified an organisation, a new name or number means its
+          // documents have to be checked again: the database clears our checks.
+          <div className="mb-6">
+            <Notice title="A new name or number means we check your documents again">
+              If you change your organisation&apos;s name, Companies House number or charity number, any documents we
+              have checked go back to waiting for us to check them.
+            </Notice>
+          </div>
+        )}
         <ActionForm
           action={saveOrganisation}
           values={{

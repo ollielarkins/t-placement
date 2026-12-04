@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { REGIONS, SIZE_BANDS } from "@/lib/format";
 import type { Database } from "@/lib/supabase/database.types";
-import { optionalText, optionalWebsite, postcodeField } from "@/lib/validation";
+import { optionalText, optionalWebsite, postcodeField, readable } from "@/lib/validation";
 
 // The questions asked when an employer sets up their organisation, and again when they
 // edit it. Shared so both forms check the answers the same way.
@@ -42,12 +42,18 @@ export const organisationSchema = z.object({
   name: z
     .string()
     .min(1, "Enter your organisation's name")
-    .max(200, "Enter a shorter name, 200 characters or fewer"),
+    .max(200, "Enter a shorter name, 200 characters or fewer")
+    .refine(...readable("Enter your organisation's name")),
   address_line1: z
     .string()
     .min(1, "Enter the first line of the address")
-    .max(200, "Enter a shorter first line, 200 characters or fewer"),
-  town: z.string().min(1, "Enter a town or city").max(100, "Enter a shorter town or city name"),
+    .max(200, "Enter a shorter first line, 200 characters or fewer")
+    .refine(...readable("Enter the first line of the address")),
+  town: z
+    .string()
+    .min(1, "Enter a town or city")
+    .max(100, "Enter a shorter town or city name")
+    .refine(...readable("Enter a town or city")),
   postcode: postcodeField,
   region: z.enum(regionKeys, "Choose a region"),
   website: optionalWebsite,

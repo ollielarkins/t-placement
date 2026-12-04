@@ -4,6 +4,7 @@ import { createAccount, createEmployer, signIn } from "./support/people";
 import {
   alertSaying,
   cardTitled,
+  checkDocument,
   checkStep,
   countRows,
   createReadyEmployer,
@@ -21,11 +22,15 @@ import {
   renameOrganisation,
   setInsuranceExpiry,
   signedInAs,
+  statusSaying,
   todayInUk,
   uniqueName,
 } from "./support/trust";
 import {
+  addConcern,
   addDocument,
+  addManyConcerns,
+  concernRow,
   createCollege,
   createPlatformAdmin,
   createStudent,
@@ -34,6 +39,7 @@ import {
   placeStudent,
   publishListing,
   reportConcern,
+  setConcernStatus,
   setSafeguardingLead,
 } from "./support/world";
 
@@ -172,7 +178,7 @@ test("the whole loop: an employer gives what is needed, an admin checks it and v
 test("verifying is refused when the employer changed its details after the admin opened the page", async ({ page }) => {
   const tpAdmin = await createPlatformAdmin();
   const name = uniqueName("Before Rename");
-  const { employer } = await createReadyEmployer("renamed", name, tpAdmin);
+  const { employer, insurance, riskAssessment } = await createReadyEmployer("renamed", name, tpAdmin);
 
   await signIn(page, tpAdmin.email);
   await page.goto(`/admin/employers/${employer.organisationId}`);
@@ -187,9 +193,16 @@ test("verifying is refused when the employer changed its details after the admin
   await verify.click();
   await expect(alertSaying(page, "These details changed after you opened this page. Check them again.")).toBeVisible();
   expect((await organisationRow(employer.organisationId)).status).toBe("pending");
-  // The page now shows the details as they are, and the box has to be ticked again.
+  // The page now shows the details as they are. A new name means the documents have to be
+  // checked again, so until they are the page does not offer to verify.
   await expect(page.getByRole("heading", { name: newName, level: 1 })).toBeVisible();
   await expect(cardTitled(page, "Organisation details")).toContainText(newName);
+  await expect(cardTitled(page, "Decision")).toContainText("This employer cannot be verified yet");
+  await expect(verify).toHaveCount(0);
+  expect((await documentsOf(employer.organisationId)).every((document) => document.checked_at === null)).toBe(true);
+  await checkDocument(tpAdmin, insurance);
+  await checkDocument(tpAdmin, riskAssessment);
+  await page.reload();
   await expect(confirm).not.toBeChecked();
 
   // The same for the safeguarding lead.
@@ -452,17 +465,100 @@ test("an admin reads the concerns people have raised, newest first", async ({ pa
   expect(position(aboutListing)).toBeGreaterThanOrEqual(0);
   expect(position(aboutListing)).toBeLessThan(position(`live panel. ${tag}`));
 
-  // Reading only: there is nothing to press.
-  await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
-  await expect(page.getByRole("main").locator("form")).toHaveCount(0);
+  // An open concern can be picked up, or closed.
+  await expect(first.getByRole("button")).toHaveText([/^Start looking into it/, /^Close/]);
+});
+
+test("an admin picks up a concern, closes it and can open it again", async ({ page }) => {
+  const tpAdmin = await createPlatformAdmin();
+  const reporter = await createAccount("concern-mover");
+  const tag = randomUUID().slice(0, 8);
+  const concernId = await addConcern(reporter, `Someone left the workshop gate open. ${tag}`);
+  const today = inWords(todayInUk());
+
+  await signIn(page, tpAdmin.email);
+  await page.goto("/admin/concerns");
+  const concern = page.getByRole("main").getByRole("listitem").filter({ hasText: tag });
+  await expect(concern.getByText("Open", { exact: true })).toBeVisible();
+
+  await concern.getByRole("button", { name: "Start looking into it" }).click();
+  await expect(page).toHaveURL(`/admin/concerns?notice=concern-investigating#concern-${concernId}`);
+  await expect(statusSaying(page, "The concern is marked as being looked into by you.")).toBeVisible();
+  await expect(concern.getByText("Being looked into", { exact: true })).toBeVisible();
+  await expect(concern).toContainText(`Being looked into by Pat Admin since ${today} at`);
+  await expect(concern.getByRole("button")).toHaveText([/^Close/, /^Stop looking into it/]);
+  expect(await concernRow(concernId)).toMatchObject({ status: "investigating", handled_by: tpAdmin.id });
+
+  await concern.getByRole("button", { name: "Close" }).click();
+  await expect(page).toHaveURL(`/admin/concerns?notice=concern-closed#concern-${concernId}`);
+  await expect(statusSaying(page, "The concern has been closed.")).toBeVisible();
+  await expect(concern.getByText("Closed", { exact: true })).toBeVisible();
+  await expect(concern).toContainText(`Closed by Pat Admin on ${today} at`);
+  await expect(concern.getByRole("button")).toHaveText([/^Reopen/]);
+
+  await concern.getByRole("button", { name: "Reopen" }).click();
+  await expect(statusSaying(page, "The concern is open again.")).toBeVisible();
+  await expect(concern.getByText("Open", { exact: true })).toBeVisible();
+  await expect(concern).not.toContainText("Closed by");
+  expect(await concernRow(concernId)).toEqual({ status: "open", handled_by: null, handled_at: null });
+
+  // A button pressed on a page that has gone out of date asks for what is already so, which
+  // changes nothing and is not an error.
+  await setConcernStatus(tpAdmin, concernId, "investigating");
+  await concern.getByRole("button", { name: "Start looking into it" }).click();
+  await expect(statusSaying(page, "The concern is marked as being looked into by you.")).toBeVisible();
+  expect((await concernRow(concernId)).status).toBe("investigating");
+});
+
+test("a concern about one of T-Placement's admins is kept from that admin, in the list and in the count", async ({
+  page,
+  browser,
+}) => {
+  const subject = await createPlatformAdmin("tp-admin-subject");
+  const colleague = await createPlatformAdmin("tp-admin-colleague");
+  const reporter = await createAccount("concern-about-admin");
+  const tag = randomUUID().slice(0, 8);
+  await addConcern(reporter, `The admin who checked our documents was rude on the phone. ${tag}`, subject);
+
+  // Another admin reads it, with the name of the admin it is about, and can act on it.
+  await signIn(page, colleague.email);
+  await page.goto("/admin/concerns");
+  const concern = page.getByRole("main").getByRole("listitem").filter({ hasText: tag });
+  await expect(concern.getByText("Person named")).toBeVisible();
+  await expect(concern).toContainText("Pat Admin");
+  await expect(concern.getByRole("button")).toHaveText([/^Start looking into it/, /^Close/]);
+
+  // The admin it is about does not see it at all.
+  const subjectPage = await signedInAs(browser, subject);
+  await subjectPage.goto("/admin/concerns");
+  await expect(subjectPage.getByRole("heading", { name: "Concerns", level: 1 })).toBeVisible();
+  await expect(subjectPage.getByRole("main").getByRole("listitem").filter({ hasText: tag })).toHaveCount(0);
+
+  // Nor is it in their count. Other tests raise concerns while this one runs, so both pages
+  // are read again until they were read between two of those.
+  const totalOn = async (on: Page) => {
+    const text = (await on.getByRole("navigation", { name: "Pages" }).textContent()) ?? "";
+    const total = /of ([\d,]+) concerns?/.exec(text)?.[1];
+    if (!total) throw new Error(`No count in "${text}"`);
+    return Number(total.replaceAll(",", ""));
+  };
+  await expect(async () => {
+    await Promise.all([page.reload(), subjectPage.reload()]);
+    const [seen, seenBySubject] = await Promise.all([totalOn(page), totalOn(subjectPage)]);
+    expect(seenBySubject).toBe(seen - 1);
+  }).toPass({ timeout: 30_000 });
+  await subjectPage.context().close();
 });
 
 test("concerns are shown 25 to a page", async ({ page }) => {
   const tpAdmin = await createPlatformAdmin();
   const reporter = await createAccount("concern-filler");
   const missing = 30 - (await countRows("reports"));
-  for (let made = 0; made < missing; made++) {
-    await reportConcern(reporter, { category: "other", body: `Test concern ${made + 1} with nothing attached.` });
+  if (missing > 0) {
+    await addManyConcerns(
+      reporter,
+      Array.from({ length: missing }, (_, made) => `Test concern ${made + 1} with nothing attached.`),
+    );
   }
   const tag = randomUUID().slice(0, 8);
   await reportConcern(reporter, { category: "other", body: `Not about a placement or a listing. ${tag}` });
@@ -516,6 +612,11 @@ test("only T-Placement's admins can open the admin pages", async ({ page, browse
   await nobody.goto(`/admin/employers/${employer.organisationId}`);
   await expectNoAccess(nobody);
   await nobody.context().close();
+
+  // Nor can anyone else move a concern on, even one they raised themselves.
+  const concernId = await addConcern(employer, "A concern only T-Placement can close.");
+  await expect(setConcernStatus(employer, concernId, "closed")).rejects.toThrow("Only T-Placement admins can do that.");
+  expect((await concernRow(concernId)).status).toBe("open");
 });
 
 test("someone who stops being an admin while a form is open is refused when they send it", async ({ page }) => {
@@ -543,6 +644,13 @@ test("someone who stops being an admin while a form is open is refused when they
   await suspendForm.goto(`/admin/employers/${verified.organisationId}/suspend`);
   await suspendForm.getByLabel("Reason").fill("No longer mine to decide.");
 
+  const tag = randomUUID().slice(0, 8);
+  const concernId = await addConcern(employer, `A concern left open on a tab. ${tag}`);
+  const concernForm = await page.context().newPage();
+  await concernForm.goto("/admin/concerns");
+  const concern = concernForm.getByRole("main").getByRole("listitem").filter({ hasText: tag });
+  await expect(concern.getByRole("button", { name: "Close" })).toBeVisible();
+
   await removePlatformAdmin(leaving);
 
   await verifyForm.getByRole("button", { name: "Verify employer" }).click();
@@ -553,12 +661,15 @@ test("someone who stops being an admin while a form is open is refused when they
   await expectNoAccess(checkForm);
   await suspendForm.getByRole("button", { name: "Suspend employer" }).click();
   await expectNoAccess(suspendForm);
+  await concern.getByRole("button", { name: "Close" }).click();
+  await expectNoAccess(concernForm);
 
   // Nothing changed.
   expect((await organisationRow(employer.organisationId)).status).toBe("pending");
   expect((await organisationRow(verified.organisationId)).status).toBe("verified");
   const extra = (await documentsOf(employer.organisationId)).find((document) => document.id === unchecked);
   expect(extra?.checked_at).toBeNull();
+  expect((await concernRow(concernId)).status).toBe("open");
 });
 
 test("an address that is not an employer's, or mixes two employers, gives page not found", async ({ page }) => {

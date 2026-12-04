@@ -3,6 +3,7 @@ import { signIn } from "./support/people";
 import { expectSentToSignIn, manyMessages, notificationsFor, sharedAdmin, verifiedEmployer } from "./support/pipeline";
 import {
   addColleague,
+  addManyMessages,
   applyTo,
   createCollege,
   createStudent,
@@ -127,7 +128,7 @@ test("only the 50 most recently active conversations are listed, and the page sa
   }
   expect(threads).toHaveLength(51);
   const numbered = (index: number) => `Message ${String(index + 1).padStart(2, "0")}.`;
-  for (const [index, threadId] of threads.entries()) await sendMessage(employer, threadId, numbered(index));
+  await addManyMessages(threads.map((threadId, index) => ({ from: employer, threadId, body: numbered(index) })));
 
   await signIn(page, employer.email);
   await page.goto("/employer/messages");

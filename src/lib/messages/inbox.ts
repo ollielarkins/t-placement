@@ -6,7 +6,7 @@ import { DataError, rowsOf } from "@/lib/errors";
 import { getListingTitles } from "@/lib/listings/queries";
 import { untilEmpty } from "@/lib/placements/every-row";
 import { threadLink } from "./links";
-import { authorName, sideOf, type Participant } from "./names";
+import { authorName, deletedAuthorName, sideOf, type Participant } from "./names";
 import { firstLine, mostRecent, type ThreadAbout } from "./words";
 
 // The organisation's conversations for the messages page: every thread with at least one
@@ -41,7 +41,8 @@ type ActiveThread = {
   sentAt: string;
 };
 
-type LastMessage = ActiveThread & { senderId: string; body: string };
+// No sender: the writer's account has been deleted since. The side they wrote from stays.
+type LastMessage = ActiveThread & { senderId: string | null; senderSide: string | null; body: string };
 
 type Reader = { id: string; name: string | null };
 
@@ -124,7 +125,7 @@ async function lastMessagesOf(threads: ActiveThread[]): Promise<LastMessage[]> {
   const messages = rowsOf(
     await supabase
       .from("messages")
-      .select("id, body, sender_id")
+      .select("id, body, sender_id, sender_side")
       .in(
         "id",
         threads.map((thread) => thread.lastId),
@@ -134,7 +135,9 @@ async function lastMessagesOf(threads: ActiveThread[]): Promise<LastMessage[]> {
   const byId = new Map(messages.map((message) => [message.id, message]));
   return threads.flatMap((thread) => {
     const message = byId.get(thread.lastId);
-    return message ? [{ ...thread, senderId: message.sender_id, body: message.body }] : [];
+    return message
+      ? [{ ...thread, senderId: message.sender_id, senderSide: message.sender_side, body: message.body }]
+      : [];
   });
 }
 
@@ -142,7 +145,9 @@ async function lastMessagesOf(threads: ActiveThread[]): Promise<LastMessage[]> {
 async function authorsOf(messages: LastMessage[], reader: Reader): Promise<Map<string, string>> {
   const supabase = await getClient();
   // One read names the students and the reader's colleagues: an employer can read those profiles.
-  const others = [...new Set(messages.map((message) => message.senderId).filter((id) => id !== reader.id))];
+  const others = [
+    ...new Set(messages.map((message) => message.senderId).filter((id): id is string => id !== null && id !== reader.id)),
+  ];
   const profiles =
     others.length > 0
       ? rowsOf(await supabase.from("profiles").select("id, full_name, role").in("id", others), "Reading who wrote the latest messages")
@@ -153,7 +158,9 @@ async function authorsOf(messages: LastMessage[], reader: Reader): Promise<Map<s
 
   // College staff and T-Placement's own people write on threads too, and an employer
   // cannot read their profiles. thread_participants() names them, a thread at a time.
-  const unnamed = messages.filter((message) => message.senderId !== reader.id && !people.has(message.senderId));
+  const unnamed = messages.filter(
+    (message) => message.senderId !== null && message.senderId !== reader.id && !people.has(message.senderId),
+  );
   const lookedUp = new Map(
     await Promise.all(
       unnamed.slice(0, MOST_LOOKUPS).map(async (message) => {
@@ -168,6 +175,7 @@ async function authorsOf(messages: LastMessage[], reader: Reader): Promise<Map<s
 
   return new Map(
     messages.map((message) => {
+      if (message.senderId === null) return [message.threadId, deletedAuthorName(message.senderSide)];
       const mine = message.senderId === reader.id;
       const writer = mine ? { full_name: reader.name, side: "employer" } : (people.get(message.senderId) ?? lookedUp.get(message.threadId));
       return [message.threadId, authorName(writer, mine)];

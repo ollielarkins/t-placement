@@ -1,6 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { messageSchema, MESSAGE_MAX, MESSAGES_A_MINUTE } from "@/lib/messages/form";
-import { authorName } from "@/lib/messages/names";
+import { authorName, deletedAuthorName } from "@/lib/messages/names";
+
+describe("who wrote a message whose account has since been deleted", () => {
+  it("says so, with the side the message came from", () => {
+    expect(deletedAuthorName("student")).toBe("Deleted account, student");
+    expect(deletedAuthorName("college")).toBe("Deleted account, college staff");
+    expect(deletedAuthorName("tplacement")).toBe("Deleted account, T-Placement");
+  });
+
+  it("shows a former colleague the way a colleague is shown, with no side", () => {
+    expect(deletedAuthorName("employer")).toBe("Deleted account");
+  });
+
+  it.each([null, undefined, "", "other", "toString", "hasOwnProperty"])("copes with the side %j", (side) => {
+    expect(deletedAuthorName(side)).toBe("Deleted account");
+  });
+});
 
 describe("who wrote a message, as the employer reading it sees them", () => {
   it("marks the reader's own messages", () => {
@@ -53,6 +69,7 @@ describe("a message", () => {
   it("has to say something", () => {
     expect(errorFor(undefined)).toBe("Write a message");
     expect(errorFor("")).toBe("Write a message");
+    expect(errorFor("\u200b\u200b")).toBe("Write a message");
   });
 
   it("can be up to 5,000 characters, as the database counts them", () => {

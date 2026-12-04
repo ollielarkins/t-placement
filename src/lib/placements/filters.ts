@@ -46,11 +46,13 @@ export function statusesUnder(filter: PlacementFilter): readonly PlacementStatus
 
 // What an employer can do to a placement in each status. The database decides
 // (set_placement_status); this is the same table, so the pages only offer what it allows.
-export function placementMoves(status: PlacementStatus) {
+// A placement the college paused can only be restarted by the college (`pausedBy` is
+// `placements.paused_by_side`: "employer", "college" or null).
+export function placementMoves(status: PlacementStatus, pausedBy: string | null = null) {
   return {
     start: status === "approved",
     pause: status === "in_progress",
-    resume: status === "paused",
+    resume: status === "paused" && pausedBy !== "college",
     complete: status === "in_progress",
     endEarly: status === "approved" || status === "in_progress" || status === "paused",
   };

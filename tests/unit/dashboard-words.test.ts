@@ -151,7 +151,7 @@ describe("a new organisation", () => {
     expect(steps?.map((step) => step.link)).toEqual([
       { href: "/employer/organisation/verification", label: "See what we need from you" },
       { href: "/employer/listings/new", label: "Create a listing" },
-      { href: "/employer/team", label: "Invite a colleague" },
+      { href: "/employer/team", label: "See your team" },
     ]);
   });
 
@@ -217,11 +217,32 @@ describe("a new organisation", () => {
     });
   });
 
+  it("is told it can invite colleagues once it is verified, and offered to then", () => {
+    for (const status of ["pending", "rejected"] as const) {
+      expect(firstSteps({ ...justSignedUp, status })?.[2]).toEqual({
+        key: "colleague",
+        title: "Invite a colleague",
+        state: { label: "To do", tone: "neutral" },
+        text: "You can invite colleagues once your organisation is verified.",
+        link: { href: "/employer/team", label: "See your team" },
+      });
+    }
+    expect(firstSteps({ ...justSignedUp, status: "verified", everVerified: true })?.[2]).toMatchObject({
+      state: { label: "To do" },
+      text: "If someone else will help with placements, invite them. They can then work on listings, applications and placements with you.",
+      link: { href: "/employer/team", label: "Invite a colleague" },
+    });
+  });
+
   it("does not offer to invite to someone who cannot", () => {
-    const step = firstSteps({ ...justSignedUp, canInvite: false })?.[2];
+    const step = firstSteps({ ...justSignedUp, status: "verified", everVerified: true, canInvite: false })?.[2];
     expect(step).toMatchObject({
       state: { label: "To do" },
       text: "An admin of your organisation can invite your colleagues.",
+      link: { href: "/employer/team", label: "See your team" },
+    });
+    expect(firstSteps({ ...justSignedUp, canInvite: false })?.[2]).toMatchObject({
+      text: "An admin of your organisation can invite your colleagues once it is verified.",
       link: { href: "/employer/team", label: "See your team" },
     });
   });

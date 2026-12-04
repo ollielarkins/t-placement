@@ -32,7 +32,6 @@ test("signing in and out with no JavaScript", async ({ page }) => {
 test("signing up, confirming and setting up an organisation with no JavaScript", async ({ page }) => {
   const email = newEmail("nojs-signup");
   await page.goto("/sign-up");
-  await page.getByLabel("Full name").fill("Noor Example");
   await page.getByLabel("Work email address").fill(email);
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
@@ -42,6 +41,10 @@ test("signing up, confirming and setting up an organisation with no JavaScript",
   await page.getByRole("button", { name: "Confirm my email address" }).click();
   await expect(page.getByRole("heading", { name: "Finish creating your account" })).toBeVisible();
 
+  // Nothing filled in: each problem is explained beside its box.
+  await page.getByRole("button", { name: "Save and continue" }).click();
+  await expect(page.getByText("Enter your full name")).toBeVisible();
+  await page.getByLabel("Full name").fill("Noor Example");
   await page.getByLabel("Choose a password").fill("short");
   await page.getByRole("button", { name: "Save and continue" }).click();
   await expect(page.getByText("Choose a password with at least 10 characters")).toBeVisible();
@@ -80,6 +83,13 @@ test("editing account details with no JavaScript", async ({ page }) => {
   await expect(page).toHaveURL("/get-started");
 
   await page.goto("/account");
+  // Characters that show as nothing are not a name.
+  await page.getByLabel("Full name").fill("\u2800\u2800\u2800");
+  await page.getByRole("button", { name: "Save name" }).click();
+  await expect(page.getByText("Enter your full name")).toBeVisible();
+  await page.goto("/account");
+  await expect(page.getByLabel("Full name")).toHaveValue("Before Change");
+
   await page.getByLabel("Full name").fill("After Change");
   await page.getByRole("button", { name: "Save name" }).click();
   await expect(page.getByRole("status")).toContainText("Your details have been saved.");

@@ -35,6 +35,14 @@ describe("the reason for pausing a placement or ending it early", () => {
     expect(problem(endEarlySchema, { reason: "" })).toBe("Say why the placement is ending");
   });
 
+  it("is needed when what was written shows as nothing", () => {
+    const invisible = "\u200b\u00a0\u3164";
+    expect(problem(pauseSchema, { reason: invisible })).toBe("Say why you are pausing the placement");
+    expect(problem(endEarlySchema, { reason: invisible })).toBe("Say why the placement is ending");
+    expect(problem(queryHoursSchema, { note: invisible })).toBe("Say what needs checking");
+    expect(problem(concernSchema, { category: "conduct", body: invisible })).toBe("Say what happened");
+  });
+
   it("can be up to 1,000 characters, counting a line break as one", () => {
     expect(REASON_MAX).toBe(1000);
     expect(problem(pauseSchema, { reason: "x".repeat(1000) })).toBeNull();

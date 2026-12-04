@@ -1,8 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
-import { createAccountAt, type Account, type Employer } from "./people";
+import { type Account, type Employer } from "./people";
 import { adminClient } from "./stack";
-import { actingAs, createPlatformAdmin, createVerifiedEmployer, daysFromToday, type College, type Student } from "./world";
+import {
+  actingAs,
+  createPlatformAdmin,
+  createVerifiedEmployer,
+  daysFromToday,
+  storedHours,
+  type College,
+  type Student,
+} from "./world";
 
 // Helpers for the tests of listings, applications, placements and messages.
 
@@ -19,11 +27,12 @@ export async function verifiedEmployer(label: string, organisationName = "Test E
   return createVerifiedEmployer(label, organisationName, await sharedAdmin());
 }
 
-// A student who has finished signing up but whose college has not confirmed them yet: their
-// address is not at the college's own domain, so the link waits for the college's staff.
-export async function unconfirmedStudent(college: College, fullName = "Casey Unconfirmed"): Promise<Student> {
-  const account = await createAccountAt(`student-${randomUUID().slice(0, 8)}@example.test`, fullName);
-  const client = await actingAs(account);
+// A student moves to another college: they sign up again with its name, and wait for its
+// staff to confirm them. Their address is not at the new college's own domain, so the link
+// waits. What they started before stays. (Nobody can change college with a placement under
+// way, and a student whose college has not confirmed them cannot apply or accept an offer.)
+export async function moveToCollege(student: Student, college: College, fullName: string): Promise<Student> {
+  const client = await actingAs(student);
   const { data, error } = await client.rpc("complete_student_onboarding", {
     p_full_name: fullName,
     p_date_of_birth: "2009-05-01",
@@ -33,9 +42,9 @@ export async function unconfirmedStudent(college: College, fullName = "Casey Unc
     p_year_of_study: 1,
     p_postcode: "MK40 1AA",
   });
-  if (error) throw new Error(`The student could not finish signing up: ${error.message}`);
+  if (error) throw new Error(`The student could not move college: ${error.message}`);
   if (data !== "pending") throw new Error(`The student's college link is ${String(data)}, not pending`);
-  return { ...account, collegeId: college.id };
+  return { ...student, collegeId: college.id };
 }
 
 type Row = Record<string, unknown>;
@@ -48,6 +57,20 @@ async function readRow(table: string, id: string): Promise<Row | null> {
 }
 
 export const listingRow = (id: string) => readRow("listings", id);
+
+// Whether T-Placement's pause on a listing stands, so that only T-Placement can make it live
+// again. It outlasts the listing closing because every place was taken: the listing then
+// reopens paused when a place comes free.
+export async function tplacementPauseStands(listingId: string): Promise<boolean> {
+  const { data, error } = await adminClient().from("listing_pauses").select("listing_id").eq("listing_id", listingId);
+  if (error) throw new Error(`Could not read T-Placement's pauses: ${error.message}`);
+  return data.length === 1;
+}
+
+// Whether a listing is paused, and by T-Placement, as the app shows it.
+export async function pausedByTplacement(listingId: string): Promise<boolean> {
+  return (await listingRow(listingId))?.status === "paused" && (await tplacementPauseStands(listingId));
+}
 export const applicationRow = (id: string) => readRow("applications", id);
 export const placementRow = (id: string) => readRow("placements", id);
 export const hoursRow = (id: string) => readRow("hours_logs", id);
@@ -75,7 +98,12 @@ export async function logSelfFoundPlacement(
 // the app's back (a colleague working at the same moment, for example).
 export async function reviewHours(actor: Pick<Account, "email" | "password">, hoursId: string, note?: string) {
   const client = await actingAs(actor);
-  const { error } = await client.rpc("review_hours", { p_hours_log_id: hoursId, p_confirm: note === undefined, p_note: note });
+  const { error } = await client.rpc("review_hours", {
+    p_hours_log_id: hoursId,
+    p_confirm: note === undefined,
+    p_note: note,
+    p_expected_hours: await storedHours(hoursId),
+  });
   if (error) throw new Error(`Could not review the hours: ${error.message}`);
 }
 
@@ -137,9 +165,17 @@ export async function inviteColleague(employer: Employer, label = "invited"): Pr
   return email;
 }
 
-// A person's notifications of one kind: how many there are and how many are unread.
-export async function notificationsFor(userId: string, kind: string): Promise<{ total: number; unread: number }> {
-  const { data, error } = await adminClient().from("notifications").select("read_at").eq("user_id", userId).eq("kind", kind);
+// A person's notifications of one kind: how many there are and how many are unread. A
+// T-Placement admin is told of things in every organisation while other tests run, so theirs
+// are counted about one thing only: `about` is matched against the payload.
+export async function notificationsFor(
+  userId: string,
+  kind: string,
+  about: Record<string, string> = {},
+): Promise<{ total: number; unread: number }> {
+  let query = adminClient().from("notifications").select("read_at").eq("user_id", userId).eq("kind", kind);
+  for (const [key, value] of Object.entries(about)) query = query.eq(`payload->>${key}`, value);
+  const { data, error } = await query;
   if (error) throw new Error(`Could not read the notifications: ${error.message}`);
   const rows = data as { read_at: string | null }[];
   return { total: rows.length, unread: rows.filter((row) => row.read_at === null).length };

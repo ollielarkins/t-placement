@@ -372,7 +372,10 @@ test("only the newest 100 are listed, and marking all as read reaches the older 
     { kind: "organisation_verified", payload: { organisation_id: "'; drop table notifications; --" } },
     { kind: "offer_accepted", payload: { placement_id: "../../admin" } },
   ];
-  await addNotifications(account, [...Array.from({ length: 99 }, () => ({ kind: "listing_closed" })), ...odd]);
+  // A person never has two unread notifications that say the same thing, so each of the 99
+  // carries something of its own that the site does not read.
+  const filler = Array.from({ length: 99 }, (_, index) => ({ kind: "listing_closed", payload: { filler: index } }));
+  await addNotifications(account, [...filler, ...odd]);
   expect(await unreadCountOf(account)).toBe(105);
 
   await signIn(page, account.email);

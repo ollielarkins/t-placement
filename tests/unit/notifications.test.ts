@@ -21,7 +21,7 @@ const KNOWN: Known = {
   applications: new Map([[APPLICATION, { listingTitle: "Junior CAD technician" }]]),
   placements: new Map([[PLACEMENT, { roleTitle: "Workshop assistant" }]]),
   organisations: new Map([
-    [ORG, { name: "Test Engineering Ltd" }],
+    [ORG, { name: "Test Engineering Ltd", type: "employer" }],
     [OTHER_ORG, { name: "Other Works Ltd" }],
   ]),
 };
@@ -157,11 +157,27 @@ const CASES: Case[] = [
     link: LISTING_PAGE,
   },
   {
+    kind: "listing_pause_lifted",
+    payload: { listing_id: LISTING },
+    viewer: EMPLOYER,
+    named: "T-Placement has made your listing “Junior CAD technician” live again.",
+    plain: "T-Placement has made one of your listings live again.",
+    link: LISTING_PAGE,
+  },
+  {
     kind: "listing_closed",
     payload: { listing_id: LISTING },
     viewer: EMPLOYER,
     named: "T-Placement has closed your listing “Junior CAD technician”.",
     plain: "T-Placement has closed one of your listings.",
+    link: LISTING_PAGE,
+  },
+  {
+    kind: "listing_reopened",
+    payload: { listing_id: LISTING },
+    viewer: EMPLOYER,
+    named: "A place has come free on your listing “Junior CAD technician”. It is paused.",
+    plain: "A place has come free on one of your listings. It is paused.",
     link: LISTING_PAGE,
   },
   {
@@ -313,6 +329,14 @@ const CASES: Case[] = [
     link: NO_LINK,
   },
   {
+    kind: "placement_employer_suspended",
+    payload: { placement_id: PLACEMENT, organisation_id: ORG },
+    viewer: COLLEGE,
+    named: "The placement “Workshop assistant” is with an employer that T-Placement has suspended.",
+    plain: "A placement is with an employer that T-Placement has suspended.",
+    link: NO_LINK,
+  },
+  {
     kind: "placement_auto_approved",
     payload: { placement_id: PLACEMENT },
     viewer: COLLEGE,
@@ -352,6 +376,14 @@ const CASES: Case[] = [
     viewer: ADMIN,
     named: "Test Engineering Ltd has signed up as an employer.",
     plain: "A new employer has signed up.",
+    link: EMPLOYER_FOR_ADMIN,
+  },
+  {
+    kind: "organisation_without_admin",
+    payload: { organisation_id: ORG },
+    viewer: ADMIN,
+    named: "Test Engineering Ltd has no admin. Nobody there can invite people or change roles.",
+    plain: "An organisation has no admin. Nobody there can invite people or change roles.",
     link: EMPLOYER_FOR_ADMIN,
   },
   {
@@ -467,8 +499,17 @@ group("where a notification leads", () => {
     }
   });
 
+  it("leads to an organisation without an admin only when it is an employer, which has a page", () => {
+    const college = "5d0c3f7e-2b1a-4c9d-8e7f-6a5b4c3d2e1f";
+    const known: Known = { ...KNOWN, organisations: new Map([[college, { name: "Bedford Test College", type: "college" }]]) };
+    expect(describe("organisation_without_admin", { organisation_id: college }, ADMIN, known)).toEqual({
+      text: "Bedford Test College has no admin. Nobody there can invite people or change roles.",
+      ...NO_LINK,
+    });
+  });
+
   it("is one of T-Placement's own pages only for its staff", () => {
-    for (const kind of ["employer_signed_up", "organisation_resubmitted"]) {
+    for (const kind of ["employer_signed_up", "organisation_resubmitted", "organisation_without_admin"]) {
       expect(describe(kind, { organisation_id: ORG }, ADMIN, KNOWN)).toMatchObject(EMPLOYER_FOR_ADMIN);
       for (const other of [EMPLOYER, STUDENT, COLLEGE, DFE, NEWCOMER]) {
         expect(describe(kind, { organisation_id: ORG }, other, KNOWN)).toMatchObject(NO_LINK);
@@ -681,7 +722,9 @@ function kindsInTheMigrations(): { whole: Set<string>; beginnings: Set<string> }
   for (const [, statement = ""] of sql.matchAll(makers)) {
     // The kind comes before the payload, and before the list of people in a trigger's insert.
     const upTo = [statement.indexOf("jsonb_build_object"), statement.search(/\bfrom\b/)].filter((at) => at >= 0);
-    const kindPart = upTo.length > 0 ? statement.slice(0, Math.min(...upTo)) : statement;
+    const kindPart = (upTo.length > 0 ? statement.slice(0, Math.min(...upTo)) : statement)
+      // A value compared with, as in "case when p_status = 'live' then ...", is not a kind.
+      .replace(/=\s*'[a-z_]+'/g, "");
     for (const [, literal = ""] of kindPart.matchAll(/'([a-z_]+)'/g)) {
       (literal.endsWith("_") ? beginnings : whole).add(literal);
     }

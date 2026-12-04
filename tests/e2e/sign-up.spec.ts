@@ -6,7 +6,8 @@ test("an employer signs up, confirms their email, chooses a password and sets up
   const email = newEmail("signup");
 
   await page.goto("/sign-up");
-  await page.getByLabel("Full name").fill("Priya Example");
+  // Only the address is asked for here: the name comes once the address has been proved.
+  await expect(page.getByLabel("Full name")).toHaveCount(0);
   await page.getByLabel("Work email address").fill(email);
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
@@ -24,7 +25,8 @@ test("an employer signs up, confirms their email, chooses a password and sets up
   await mobile.getByRole("button", { name: "Confirm my email address" }).click();
 
   await expect(mobile.getByRole("heading", { name: "Finish creating your account" })).toBeVisible();
-  await expect(mobile.getByLabel("Full name")).toHaveValue("Priya Example");
+  await expect(mobile.getByLabel("Full name")).toHaveValue("");
+  await mobile.getByLabel("Full name").fill("Priya Example");
   await mobile.getByLabel("Choose a password").fill(PASSWORD);
   await mobile.getByRole("button", { name: "Save and continue" }).click();
 
@@ -73,7 +75,6 @@ test("signing up with an address that already has an account says the same thing
   const email = newEmail("existing");
   // First sign-up creates the account.
   await page.goto("/sign-up");
-  await page.getByLabel("Full name").fill("First Person");
   await page.getByLabel("Work email address").fill(email);
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
@@ -85,7 +86,6 @@ test("signing up with an address that already has an account says the same thing
 
   // Someone tries to sign up with it again.
   await page.goto("/sign-up");
-  await page.getByLabel("Full name").fill("Someone Else");
   await page.getByLabel("Work email address").fill(email);
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();

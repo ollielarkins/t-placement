@@ -39,6 +39,16 @@ describe("what each status means", () => {
     expect(statusMeaning("withdrawn")).toBe("The student withdrew this application.");
   });
 
+  it("says why an application was withdrawn when its placement did not go ahead", () => {
+    expect(statusMeaning("withdrawn", "rejected")).toBe(
+      "The student accepted your offer, but their college did not approve the placement.",
+    );
+    expect(statusMeaning("withdrawn", "cancelled")).toBe(
+      "The student accepted your offer, then cancelled the placement before their college approved it.",
+    );
+    expect(statusMeaning("accepted", "in_progress")).toBe("The student has accepted your offer.");
+  });
+
   it("has a label and a tab for every status", () => {
     expect(APPLICATION_STATUSES.map((status) => APPLICATION_STATUS[status].label)).toEqual([
       "New",
@@ -132,6 +142,7 @@ describe("the reason an application was not successful", () => {
   it("is needed", () => {
     expect(errorFor(undefined)).toBe("Give the student a reason");
     expect(errorFor("")).toBe("Give the student a reason");
+    expect(errorFor("\u200b\u00a0")).toBe("Give the student a reason");
   });
 
   it("can be up to 1,000 characters, counting a line break as one", () => {

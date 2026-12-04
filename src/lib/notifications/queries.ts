@@ -69,12 +69,12 @@ export async function lookUp(supabase: ServerClient, payloads: readonly unknown[
       ? supabase.from("applications").select("id, listing:listings(title)").in("id", ids.applications)
       : nothing,
     ids.placements.length > 0 ? supabase.from("placements").select("id, role_title").in("id", ids.placements) : nothing,
-    ids.organisations.length > 0 ? supabase.from("organisations").select("id, name").in("id", ids.organisations) : nothing,
+    ids.organisations.length > 0 ? supabase.from("organisations").select("id, name, type").in("id", ids.organisations) : nothing,
   ]);
   return {
     listings: new Map(found(listings, "listings").map((row) => [row.id, { title: row.title, employerId: row.employer_id }])),
     applications: new Map(found(applications, "applications").map((row) => [row.id, { listingTitle: row.listing?.title ?? null }])),
     placements: new Map(found(placements, "placements").map((row) => [row.id, { roleTitle: row.role_title }])),
-    organisations: new Map(found(organisations, "organisations").map((row) => [row.id, { name: row.name }])),
+    organisations: new Map(found(organisations, "organisations").map((row) => [row.id, { name: row.name, type: row.type }])),
   };
 }

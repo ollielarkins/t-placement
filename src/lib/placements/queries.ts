@@ -117,7 +117,7 @@ export const getPlacement = cache(async (organisationId: string, id: string) => 
     await supabase
       .from("placements")
       .select(
-        "id, source, role_title, status, status_reason, start_date, end_date, hours_target, student_id, application_id, college_decided_at, created_at, listing:listings(id, title, employer_id)",
+        "id, source, role_title, status, status_reason, paused_by_side, start_date, end_date, hours_target, student_id, application_id, college_decided_at, created_at, listing:listings(id, title, employer_id)",
       )
       .eq("id", id)
       .eq("employer_id", organisationId)

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, type Browser, type Locator, type Page } from "@playwright/test";
 import { createAccountAt, createEmployer, signIn, type Account, type Employer } from "./people";
 import { adminClient } from "./stack";
-import { actingAs, addDocument, setSafeguardingLead, tinyPdf } from "./world";
+import { actingAs, addDocument, setSafeguardingLead, storedHours, tinyPdf } from "./world";
 
 // Helpers for the tests of checks and documents, the team pages and T-Placement's own
 // admin pages. Everything here is made up: no real files, people or organisations.
@@ -240,6 +240,14 @@ export async function removeColleague(
     .eq("user_id", colleague.id)
     .select("user_id");
   if (error || data?.length !== 1) throw new Error(`Could not remove the colleague: ${error?.message ?? "nobody was removed"}`);
+}
+
+// Someone leaves their organisation, the way the team page does. A refusal is thrown with
+// the database's own words, so a test can check them.
+export async function leaveOrganisation(person: Pick<Account, "email" | "password">, organisationId: string) {
+  const client = await actingAs(person);
+  const { error } = await client.rpc("leave_organisation", { p_organisation_id: organisationId });
+  if (error) throw new Error(error.message);
 }
 
 // Fills an organisation with this many more plain members, written straight into the
@@ -500,36 +508,46 @@ export async function resubmitOrganisation(employer: Pick<Employer, "email" | "p
   if (error) throw new Error(`Could not send the organisation for checking again: ${error.message}`);
 }
 
-// The employer confirms hours a student has logged.
+// The employer confirms a day's hours, as they stand: the database confirms only the hours
+// the page showed, so they are read first.
 export async function confirmHours(employer: Pick<Account, "email" | "password">, hoursLogId: string) {
   const client = await actingAs(employer);
-  const { error } = await client.rpc("review_hours", { p_hours_log_id: hoursLogId, p_confirm: true });
+  const { error } = await client.rpc("review_hours", {
+    p_hours_log_id: hoursLogId,
+    p_confirm: true,
+    p_expected_hours: await storedHours(hoursLogId),
+  });
   if (error) throw new Error(`Could not confirm the hours: ${error.message}`);
 }
 
+
+// An organisation as it is stored. The reason T-Placement gave for its status is kept in a
+// table of its own, read with it and given back as `status_note`.
 export async function organisationRow(organisationId: string) {
   const { data, error } = await adminClient()
     .from("organisations")
-    .select("name, status, status_note, verified_at, employer:employers(companies_house_number, charity_number, safeguarding_lead_name, safeguarding_lead_email, safeguarding_lead_phone, insurance_expires_on, risk_assessment_on)")
+    .select("name, status, verified_at, status_notes:organisation_status_notes(note), employer:employers(companies_house_number, charity_number, safeguarding_lead_name, safeguarding_lead_email, safeguarding_lead_phone, insurance_expires_on, risk_assessment_on)")
     .eq("id", organisationId)
     .single();
   if (error) throw new Error(`Could not read the organisation: ${error.message}`);
-  return data as unknown as {
-    name: string;
-    status: string;
-    status_note: string | null;
-    verified_at: string | null;
-    employer: {
-      companies_house_number: string | null;
-      charity_number: string | null;
-      safeguarding_lead_name: string | null;
-      safeguarding_lead_email: string | null;
-      safeguarding_lead_phone: string | null;
-      insurance_expires_on: string | null;
-      risk_assessment_on: string | null;
-    };
-  };
+  const { status_notes, ...row } = data as unknown as StoredOrganisation & { status_notes: { note: string } | null };
+  return { ...row, status_note: status_notes?.note ?? null };
 }
+
+type StoredOrganisation = {
+  name: string;
+  status: string;
+  verified_at: string | null;
+  employer: {
+    companies_house_number: string | null;
+    charity_number: string | null;
+    safeguarding_lead_name: string | null;
+    safeguarding_lead_email: string | null;
+    safeguarding_lead_phone: string | null;
+    insurance_expires_on: string | null;
+    risk_assessment_on: string | null;
+  };
+};
 
 // ---------------------------------------------------------------------------
 // Finding things on a page

@@ -56,11 +56,13 @@ export async function requestSignInLink(_state: FormState, formData: FormData): 
   redirect("/check-email?kind=sign-in");
 }
 
-const signUpSchema = z.object({ full_name: fullNameField, email: emailField });
+const signUpSchema = z.object({ email: emailField });
 
 // Creates the account (no password yet) and emails a link to confirm the address.
 // If the address already has an account, Supabase emails a sign-in link instead, and the
-// screen says the same thing either way.
+// screen says the same thing either way. No name is asked for here: anyone can type any
+// address, so the database forgets whatever was given before the address was proved, and
+// the person gives their name on the welcome page instead.
 export async function signUp(_state: FormState, formData: FormData): Promise<FormState> {
   const parsed = parseForm(signUpSchema, formData);
   if (parsed.state) return parsed.state;
@@ -68,7 +70,7 @@ export async function signUp(_state: FormState, formData: FormData): Promise<For
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithOtp({
     email: parsed.data.email,
-    options: { shouldCreateUser: true, data: { full_name: parsed.data.full_name } },
+    options: { shouldCreateUser: true },
   });
   if (error) return formError(authMessage(error), formData);
 

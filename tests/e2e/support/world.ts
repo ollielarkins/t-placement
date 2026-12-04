@@ -195,9 +195,41 @@ export async function setOrganisationStatus(
   note?: string,
 ) {
   const client = await actingAs(admin);
+  if (status === "verified") {
+    // An employer is verified against the details the admin has just read: the database
+    // is given the two versions it saw and refuses if either has changed since.
+    const seen = await done(
+      "Could not read the employer",
+      client.from("organisations").select("updated_at, employer:employers(updated_at)").eq("id", organisationId).single(),
+    );
+    // One employer row to one organisation, so PostgREST gives an object, not a list.
+    const { updated_at: organisationVersion, employer } = seen as unknown as {
+      updated_at: string;
+      employer: { updated_at: string } | null;
+    };
+    await done(
+      "Could not mark the organisation verified",
+      client.rpc("admin_verify_employer", {
+        p_organisation_id: organisationId,
+        p_organisation_version: organisationVersion,
+        p_employer_version: employer?.updated_at,
+      }),
+    );
+    return;
+  }
   await done(
     `Could not mark the organisation ${status}`,
     client.rpc("admin_set_organisation_status", { p_organisation_id: organisationId, p_status: status, p_note: note }),
+  );
+}
+
+// T-Placement suspends a college (with its reason), or verifies it again. Colleges are set up
+// by hand, and no page does this yet.
+export async function setCollegeStatus(admin: Account, collegeId: string, status: "verified" | "suspended", note?: string) {
+  const client = await actingAs(admin);
+  await done(
+    `Could not mark the college ${status}`,
+    client.rpc("admin_set_organisation_status", { p_organisation_id: collegeId, p_status: status, p_note: note }),
   );
 }
 
@@ -226,7 +258,9 @@ export async function createVerifiedEmployer(
   return employer;
 }
 
-// Someone else in the employer's organisation: invited by its admin, then joins.
+// Someone else in the employer's organisation. In a verified organisation its admin invites
+// them and they join, as on the site. An organisation that is not verified cannot invite
+// anyone, so there the membership is made directly, the way T-Placement would add someone.
 export async function addColleague(
   employer: Employer,
   label = "colleague",
@@ -234,6 +268,20 @@ export async function addColleague(
   fullName = "Robin Colleague",
 ): Promise<Colleague> {
   const email = newEmail(label);
+  const organisation = await done(
+    "Could not read the organisation",
+    adminClient().from("organisations").select("status").eq("id", employer.organisationId).single(),
+  );
+  if (organisation?.status !== "verified") {
+    const account = await createAccountAt(email, fullName);
+    const admin = adminClient();
+    await done("Could not set the role", admin.from("profiles").update({ role: "employer" }).eq("id", account.id).select("id"));
+    await done(
+      "Could not add the colleague",
+      admin.from("memberships").insert({ user_id: account.id, organisation_id: employer.organisationId, role }),
+    );
+    return { ...account, organisationId: employer.organisationId, organisationName: employer.organisationName };
+  }
   const inviter = await actingAs(employer);
   await done(
     "Could not send the invitation",
@@ -394,6 +442,13 @@ export async function setPlacementStatus(
 
 // The student logs hours for one day (yesterday unless the test says otherwise). The
 // placement must be in progress. Returns the id of the hours entry.
+// The hours logged for one day, as the database holds them.
+export async function storedHours(hoursLogId: string): Promise<number> {
+  const { data, error } = await adminClient().from("hours_logs").select("hours").eq("id", hoursLogId).single();
+  if (error) throw new Error(`Could not read the hours: ${error.message}`);
+  return Number((data as { hours: number }).hours);
+}
+
 export async function logHours(
   student: Student,
   placementId: string,
@@ -436,8 +491,21 @@ export async function placeStudent(world: {
   await setApplicationStatus(world.employer, applicationId, "offered");
   const placementId = await acceptOffer(world.student, applicationId);
   if ((await placementStatus(placementId)) === "awaiting_approval") await decidePlacement(world.college, placementId);
+  await approvedDaysAgo(placementId, 365);
   if (world.start !== false) await setPlacementStatus(world.employer, placementId, "in_progress");
   return { listingId, applicationId, placementId };
+}
+
+// Hours can only be logged for days from the college's approval on, and tests log days in
+// the past. So the approval is moved back, as if the college had approved that long ago.
+export async function approvedDaysAgo(placementId: string, days: number) {
+  const when = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+  const { data, error } = await adminClient()
+    .from("placements")
+    .update({ college_decided_at: when })
+    .eq("id", placementId)
+    .select("id");
+  if (error || data?.length !== 1) throw new Error(`Could not move the approval back: ${error?.message ?? "no such placement"}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -454,12 +522,89 @@ export async function threadFor(about: { applicationId: string } | { placementId
   return (row as { id: string }).id;
 }
 
+// Many messages, written straight into the database a second apart, the last one just now.
+// The database refuses more than 10 a minute from one person, and a test of a long thread or
+// a long list of conversations needs more than that.
+export async function addManyMessages(messages: { from: Pick<Account, "id">; threadId: string; body: string }[]) {
+  const now = Date.now();
+  await done(
+    "Could not add the messages",
+    adminClient()
+      .from("messages")
+      .insert(
+        messages.map((message, index) => ({
+          thread_id: message.threadId,
+          sender_id: message.from.id,
+          body: message.body,
+          created_at: new Date(now - (messages.length - 1 - index) * 1000).toISOString(),
+        })),
+      ),
+  );
+}
+
 export async function sendMessage(from: Pick<Account, "email" | "password">, threadId: string, body: string) {
   const client = await actingAs(from);
   await done("Could not send the message", client.from("messages").insert({ thread_id: threadId, body }));
 }
 
 // Someone reports a concern about a placement or a listing they can see.
+// Many concerns from one person, written straight into the database: the database refuses
+// more than 20 in ten minutes from one account, and a test of paging needs more than that.
+export async function addManyConcerns(from: Pick<Account, "id">, bodies: string[]) {
+  await done(
+    "Could not add the concerns",
+    adminClient()
+      .from("reports")
+      .insert(bodies.map((body) => ({ raised_by: from.id, category: "other", body }))),
+  );
+}
+
+// T-Placement deletes someone's account, the way it would from Supabase's dashboard. What
+// they wrote on conversations that are not theirs stays, with no writer.
+export async function deleteAccount(account: Pick<Account, "id">) {
+  const { error } = await adminClient().auth.admin.deleteUser(account.id);
+  if (error) throw new Error(`Could not delete the account: ${error.message}`);
+}
+
+// One concern about nothing in particular, written straight into the database. Gives its id.
+// It can name the person it is about: with no placement or listing, that is one of
+// T-Placement's admins (a concern about T-Placement itself) or someone the reporter deals with.
+export async function addConcern(from: Pick<Account, "id">, body: string, about?: Pick<Account, "id">): Promise<string> {
+  const row = await done(
+    "Could not add the concern",
+    adminClient()
+      .from("reports")
+      .insert({ raised_by: from.id, category: "other", body, about_user_id: about?.id ?? null })
+      .select("id")
+      .single(),
+  );
+  return (row as { id: string }).id;
+}
+
+// A concern as the database holds it.
+type StoredConcern = { status: string; handled_by: string | null; handled_at: string | null };
+
+export async function concernRow(reportId: string): Promise<StoredConcern> {
+  const row = await done(
+    "Could not read the concern",
+    adminClient().from("reports").select("status, handled_by, handled_at").eq("id", reportId).single(),
+  );
+  if (!row) throw new Error("Could not read the concern: no row");
+  return row as StoredConcern;
+}
+
+// Moves a concern on, the way the admin concerns page does. A refusal is thrown with the
+// database's own words.
+export async function setConcernStatus(
+  person: Pick<Account, "email" | "password">,
+  reportId: string,
+  status: "open" | "investigating" | "closed",
+) {
+  const client = await actingAs(person);
+  const { error } = await client.rpc("admin_set_report_status", { p_report_id: reportId, p_status: status });
+  if (error) throw new Error(error.message);
+}
+
 export async function reportConcern(
   from: Pick<Account, "email" | "password">,
   concern: {

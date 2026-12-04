@@ -200,8 +200,18 @@ test("the security policy is enforced, not just sent", async ({ page }) => {
 });
 
 test("the font and styles really load", async ({ page }) => {
+  // Everything the page asks for that does not arrive, with the browser's reason.
   const failed: string[] = [];
-  page.on("requestfailed", (request) => failed.push(request.url()));
+  page.on("requestfailed", (request) => {
+    const reason = request.failure()?.errorText ?? "failed";
+    // Next.js fetches the pages behind the links in the background. On some machines
+    // (GitHub's among them) Chromium marks such a fetch as aborted although the page's
+    // script has read the whole of a good answer: it is reported as cancelled where it
+    // would otherwise be reported as finished, and everything carries on as normal.
+    // A fetch marked that way is not a font or a style that failed to load.
+    if (request.resourceType() === "fetch" && reason === "net::ERR_ABORTED") return;
+    failed.push(`${reason} ${request.url()}`);
+  });
   page.on("response", (response) => {
     if (response.status() >= 400) failed.push(`${response.status()} ${response.url()}`);
   });
