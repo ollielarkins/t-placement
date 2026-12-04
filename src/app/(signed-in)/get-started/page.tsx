@@ -5,6 +5,7 @@ import { OrganisationFields } from "@/components/organisation-fields";
 import { Card, Notice, PageHeader } from "@/components/ui/display";
 import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { getMembership, getProfile, homeFor, requireUser } from "@/lib/auth/session";
+import { waitingLead } from "@/lib/team/joining";
 import { listMyInvitations } from "@/lib/team/queries";
 import { createOrganisation } from "./actions";
 import { WaitingInvitations } from "./invitations";
@@ -27,14 +28,7 @@ export default async function GetStartedPage({ searchParams }: PageProps<"/get-s
       <FlashNotice notice={notice} />
       {invited ? (
         <>
-          <PageHeader
-            title="Join your organisation"
-            lead={
-              invitations.length === 1
-                ? "You have an invitation waiting. If it is from the organisation you work for, join it. Do not set the organisation up a second time."
-                : `You have ${invitations.length} invitations waiting. If one is from the organisation you work for, join it. Do not set the organisation up a second time.`
-            }
-          />
+          <PageHeader title="Join your organisation" lead={waitingLead(invitations.length, more)} />
           <WaitingInvitations invitations={invitations} more={more} />
           <h2 className="text-xl font-semibold">Or set up a new organisation</h2>
           <p className="mb-6 mt-2 max-w-2xl text-sm text-muted">

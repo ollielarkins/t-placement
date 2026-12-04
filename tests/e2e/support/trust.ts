@@ -274,6 +274,88 @@ export async function addManyMembers(organisationId: string, count: number): Pro
 }
 
 // ---------------------------------------------------------------------------
+// Joining by invitation
+// ---------------------------------------------------------------------------
+
+export type CollegeInvitation = { organisationId: string; organisationName: string; token: string; expires_at: string };
+
+// Invitations from this many different colleges, all waiting for one address, written
+// straight into the database: colleges are set up by T-Placement by hand, and no page lets
+// their staff invite anyone yet. Made a second apart and returned oldest first.
+export async function inviteFromColleges(
+  email: string,
+  count: number,
+  as: "member" | "admin" | "student" = "member",
+): Promise<CollegeInvitation[]> {
+  const tag = randomUUID().slice(0, 8);
+  const admin = adminClient();
+  const names = Array.from({ length: count }, (_, index) => `Inviting College ${tag}-${String(index + 1).padStart(2, "0")}`);
+  const organisations = await admin
+    .from("organisations")
+    .insert(names.map((name) => ({ type: "college", name, region: "east_of_england", town: "Bedford", status: "verified" })))
+    .select("id, name");
+  if (organisations.error) throw new Error(`Could not create the colleges: ${organisations.error.message}`);
+  const colleges = (organisations.data as { id: string; name: string }[]).toSorted((a, b) => a.name.localeCompare(b.name));
+  const settings = await admin.from("colleges").insert(colleges.map((college) => ({ organisation_id: college.id })));
+  if (settings.error) throw new Error(`Could not save the colleges' settings: ${settings.error.message}`);
+
+  const now = Date.now();
+  const invitations = await admin
+    .from("invitations")
+    .insert(
+      colleges.map((college, index) => ({
+        email,
+        organisation_id: college.id,
+        user_role: as === "student" ? "student" : "college",
+        membership_role: as === "student" ? null : as,
+        created_at: new Date(now - (count - index) * 1000).toISOString(),
+      })),
+    )
+    .select("organisation_id, token, expires_at");
+  if (invitations.error) throw new Error(`Could not add the invitations: ${invitations.error.message}`);
+  const made = invitations.data as { organisation_id: string; token: string; expires_at: string }[];
+  return colleges.map((college) => {
+    const invitation = made.find((row) => row.organisation_id === college.id);
+    if (!invitation) throw new Error(`The invitation from ${college.name} cannot be read back`);
+    return { organisationId: college.id, organisationName: college.name, token: invitation.token, expires_at: invitation.expires_at };
+  });
+}
+
+// What the database holds about one person: the kind of account, and the organisations
+// they belong to with their role in each.
+export async function standingOf(account: Pick<Account, "id">): Promise<{ role: string | null; organisations: Record<string, string> }> {
+  const admin = adminClient();
+  const profile = await admin.from("profiles").select("role").eq("id", account.id).single();
+  if (profile.error) throw new Error(`Could not read the profile: ${profile.error.message}`);
+  const memberships = await admin.from("memberships").select("organisation_id, role").eq("user_id", account.id);
+  if (memberships.error) throw new Error(`Could not read the memberships: ${memberships.error.message}`);
+  return {
+    role: (profile.data as { role: string | null }).role,
+    organisations: Object.fromEntries(
+      (memberships.data as { organisation_id: string; role: string }[]).map((row) => [row.organisation_id, row.role]),
+    ),
+  };
+}
+
+// An invitation as the database holds it now, or null once it has been cancelled.
+export async function invitationWithToken(token: string): Promise<StoredInvitation | null> {
+  const { data, error } = await adminClient()
+    .from("invitations")
+    .select("id, email, membership_role, token, expires_at, accepted_at")
+    .eq("token", token)
+    .maybeSingle();
+  if (error) throw new Error(`Could not read the invitation: ${error.message}`);
+  return data as StoredInvitation | null;
+}
+
+// An organisation admin cancels an invitation, the way the team page does.
+export async function cancelInvitation(admin: Pick<Account, "email" | "password">, invitationId: string) {
+  const client = await actingAs(admin);
+  const { error } = await client.rpc("cancel_invitation", { p_invitation_id: invitationId });
+  if (error) throw new Error(`Could not cancel the invitation: ${error.message}`);
+}
+
+// ---------------------------------------------------------------------------
 // The organisation's folder in Storage
 // ---------------------------------------------------------------------------
 

@@ -8,6 +8,7 @@ import {
   LINK_DOES_NOT_WORK,
   offerTitle,
   tokenFrom,
+  waitingLead,
 } from "@/lib/team/joining";
 
 const TOKEN = "0b1e7c52-3f6a-4d8e-9a55-2f1c7e9d4b10";
@@ -134,6 +135,27 @@ describe("the message for a link that cannot be used", () => {
     expect(LINK_DOES_NOT_WORK.title).toBe("This invitation cannot be used");
     expect(LINK_DOES_NOT_WORK.body).toBe(
       "The link may have been used already, cancelled or replaced by a newer one, or it may have run out. Ask the person who invited you to send a new one.",
+    );
+  });
+});
+
+describe("the line that says invitations are waiting", () => {
+  const advice = "join it. Do not set the organisation up a second time.";
+
+  it("speaks of one invitation as one", () => {
+    expect(waitingLead(1, false)).toBe(
+      `You have an invitation waiting. If it is from the organisation you work for, ${advice}`,
+    );
+  });
+
+  it("counts several", () => {
+    expect(waitingLead(2, false)).toBe(`You have 2 invitations waiting. If one is from the organisation you work for, ${advice}`);
+    expect(waitingLead(10, false)).toBe(`You have 10 invitations waiting. If one is from the organisation you work for, ${advice}`);
+  });
+
+  it("does not give a count it cannot stand behind when some are left out", () => {
+    expect(waitingLead(10, true)).toBe(
+      `You have more than 10 invitations waiting. If one is from the organisation you work for, ${advice}`,
     );
   });
 });

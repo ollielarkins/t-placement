@@ -44,6 +44,15 @@ export function afterJoining(role: Enums["user_role"]): Route {
   return role === "employer" ? "/employer?notice=organisation-joined" : "/coming-soon";
 }
 
+// The line under the title of "get started" when invitations are waiting. `shown` is how
+// many are listed; `more` means there are others that the page leaves out.
+export function waitingLead(shown: number, more: boolean): string {
+  const rest = "join it. Do not set the organisation up a second time.";
+  if (shown === 1 && !more) return `You have an invitation waiting. If it is from the organisation you work for, ${rest}`;
+  const howMany = more ? `more than ${shown}` : String(shown);
+  return `You have ${howMany} invitations waiting. If one is from the organisation you work for, ${rest}`;
+}
+
 // The invitation page for a token. With no token it says the link cannot be used.
 export function inviteHref(token: string | null): Route {
   return (token ? `/invite?token=${token}` : "/invite") as Route;
