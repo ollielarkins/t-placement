@@ -10,7 +10,8 @@ import { listMyInvitations } from "@/lib/team/queries";
 import { createOrganisation } from "./actions";
 import { WaitingInvitations } from "./invitations";
 
-export const metadata: Metadata = { title: "Set up your organisation" };
+// One title for both things the page can be: joining an organisation, or setting one up.
+export const metadata: Metadata = { title: "Get started" };
 
 // For someone who has an account but no organisation yet. They either join one they have
 // been invited to, or set up a new one.
