@@ -160,7 +160,9 @@ test('college staff are not told while the college has not confirmed the student
   await rpc(id.staff, 'set_student_college_link', { p_student_id: id.pendingStudent, p_status: 'confirmed' });
   await send(id.pendingStudent, thread, 'Hello again');
   assert.deepEqual(await unreadFor(thread), ['staff', 'staff2']);
-  await rpc(id.staff, 'set_student_college_link', { p_student_id: id.pendingStudent, p_status: 'rejected' });
+  // Back to unconfirmed for the tests below. The college itself cannot drop a student who
+  // has a placement, so this is done as the database owner.
+  await ownerRows("update public.students set college_link_status = 'pending' where profile_id = $1", [id.pendingStudent]);
 });
 
 test('people who have lost access to a thread are no longer told about it', async () => {

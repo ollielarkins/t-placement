@@ -82,6 +82,7 @@ test('signed-in users can run only the helpers that policies need from the priva
     'document_path_org(path text)',
     'is_admin()',
     'is_college_staff_for(student uuid, require_confirmed boolean)',
+    'is_current_staff(kind organisation_type, org uuid)',
     'is_member(org uuid)',
     'is_org_admin(org uuid)',
     'my_role()',
