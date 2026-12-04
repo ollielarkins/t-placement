@@ -41,7 +41,8 @@ type LastMessage = {
 type Reader = { id: string; name: string | null };
 
 // The last message of each of the most recently active threads that `read` can reach:
-// `want` of them, unless there are fewer.
+// `want` of them, unless there are fewer. `read` gives the newest messages, up to BATCH of
+// them, leaving out the threads it is told to.
 async function lastMessages(want: number, read: (leaveOut: string[]) => Promise<LastMessage[]>): Promise<Latest<LastMessage>> {
   const found = new Map<string, LastMessage>();
   for (let reads = 0; reads < MOST_READS; reads += 1) {
@@ -70,16 +71,14 @@ async function aboutApplications(organisationId: string, leaveOut: string[]): Pr
     await query.order("created_at", { ascending: false }).order("id", { ascending: false }).range(0, BATCH - 1),
     "Reading the latest messages about applications",
   );
-  return rows
-    .filter((row) => row.thread.application.listing.employer_id === organisationId)
-    .map((row) => ({
-      threadId: row.thread.id,
-      about: { kind: "application", id: row.thread.application.id, title: row.thread.application.listing.title },
-      studentId: row.thread.application.student_id,
-      senderId: row.sender_id,
-      body: row.body,
-      sentAt: row.created_at,
-    }));
+  return rows.map((row) => ({
+    threadId: row.thread.id,
+    about: { kind: "application", id: row.thread.application.id, title: row.thread.application.listing.title },
+    studentId: row.thread.application.student_id,
+    senderId: row.sender_id,
+    body: row.body,
+    sentAt: row.created_at,
+  }));
 }
 
 // The newest messages on the threads of the organisation's placements.
@@ -96,16 +95,14 @@ async function aboutPlacements(organisationId: string, leaveOut: string[]): Prom
     await query.order("created_at", { ascending: false }).order("id", { ascending: false }).range(0, BATCH - 1),
     "Reading the latest messages about placements",
   );
-  return rows
-    .filter((row) => row.thread.placement.employer_id === organisationId)
-    .map((row) => ({
-      threadId: row.thread.id,
-      about: { kind: "placement", id: row.thread.placement.id, title: row.thread.placement.role_title },
-      studentId: row.thread.placement.student_id,
-      senderId: row.sender_id,
-      body: row.body,
-      sentAt: row.created_at,
-    }));
+  return rows.map((row) => ({
+    threadId: row.thread.id,
+    about: { kind: "placement", id: row.thread.placement.id, title: row.thread.placement.role_title },
+    studentId: row.thread.placement.student_id,
+    senderId: row.sender_id,
+    body: row.body,
+    sentAt: row.created_at,
+  }));
 }
 
 // Who wrote each of these messages, ready to show (see names.ts), by thread.
