@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
-import { createAccountAt, type Account, type Employer } from "./people";
+import { type Account, type Employer } from "./people";
 import { adminClient } from "./stack";
 import { actingAs, createPlatformAdmin, createVerifiedEmployer, daysFromToday, type College, type Student } from "./world";
 
@@ -19,11 +19,12 @@ export async function verifiedEmployer(label: string, organisationName = "Test E
   return createVerifiedEmployer(label, organisationName, await sharedAdmin());
 }
 
-// A student who has finished signing up but whose college has not confirmed them yet: their
-// address is not at the college's own domain, so the link waits for the college's staff.
-export async function unconfirmedStudent(college: College, fullName = "Casey Unconfirmed"): Promise<Student> {
-  const account = await createAccountAt(`student-${randomUUID().slice(0, 8)}@example.test`, fullName);
-  const client = await actingAs(account);
+// A student moves to another college: they sign up again with its name, and wait for its
+// staff to confirm them. Their address is not at the new college's own domain, so the link
+// waits. What they started before stays. (Nobody can change college with a placement under
+// way, and a student whose college has not confirmed them cannot apply or accept an offer.)
+export async function moveToCollege(student: Student, college: College, fullName: string): Promise<Student> {
+  const client = await actingAs(student);
   const { data, error } = await client.rpc("complete_student_onboarding", {
     p_full_name: fullName,
     p_date_of_birth: "2009-05-01",
@@ -33,9 +34,9 @@ export async function unconfirmedStudent(college: College, fullName = "Casey Unc
     p_year_of_study: 1,
     p_postcode: "MK40 1AA",
   });
-  if (error) throw new Error(`The student could not finish signing up: ${error.message}`);
+  if (error) throw new Error(`The student could not move college: ${error.message}`);
   if (data !== "pending") throw new Error(`The student's college link is ${String(data)}, not pending`);
-  return { ...account, collegeId: college.id };
+  return { ...student, collegeId: college.id };
 }
 
 type Row = Record<string, unknown>;

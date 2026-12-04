@@ -1,15 +1,27 @@
 import type { ApplicationStatus } from "@/lib/applications/filters";
+import type { VerificationStatus } from "@/lib/auth/session";
 import { instantOf } from "@/lib/applications/merge";
+import type { PlacementStatus } from "@/lib/placements/filters";
 
 // Wording for a conversation, and wording and sorting for the list of conversations on
 // the messages page. Nothing here reads the database, so all of it is unit-tested.
 
-// Once an application is over, nobody at the employer, the student or the college can add
-// to its conversation: the database refuses, so that nobody goes on writing to a student
-// who was turned down or who withdrew. This is why, in a sentence for the employer, or
-// null while the conversation is still open. Everyone who could read it still can.
-export function whyClosed(status: ApplicationStatus): string | null {
-  switch (status) {
+// Once an application or a placement is over, nobody at the employer, the student or the
+// college can add to its conversation: the database refuses, so that nobody goes on writing
+// to a student who was turned down, who withdrew, or whose placement did not go ahead or
+// ended early. This is why, in a sentence for the employer, or null while the conversation is
+// still open. The placement counts first: an application whose placement is over is closed
+// too. Everyone who could read the conversation still can.
+export function whyClosed(application: ApplicationStatus | null, placement: PlacementStatus | null = null): string | null {
+  switch (placement) {
+    case "rejected":
+      return "The student's college did not approve this placement, so no more messages can be sent.";
+    case "cancelled":
+      return "The student cancelled this placement before their college approved it, so no more messages can be sent.";
+    case "ended_early":
+      return "This placement ended early, so no more messages can be sent.";
+  }
+  switch (application) {
     case "rejected":
       return "You told the student this application was not successful, so no more messages can be sent.";
     case "withdrawn":
@@ -17,6 +29,40 @@ export function whyClosed(status: ApplicationStatus): string | null {
     default:
       return null;
   }
+}
+
+// Why the employer cannot write in a conversation, or null when they can: it is closed for
+// good, their organisation is not verified, or the student's college has not confirmed the
+// student yet. The database refuses a message in each case; the page leaves out the box
+// and says this instead.
+export type CannotWrite = { title: string; lines: string[] };
+
+export function cannotWrite(conversation: {
+  application: ApplicationStatus | null;
+  placement: PlacementStatus | null;
+  organisation: VerificationStatus;
+  studentConfirmed: boolean;
+}): CannotWrite | null {
+  const closed = whyClosed(conversation.application, conversation.placement);
+  if (closed) {
+    return {
+      title: "This conversation is closed",
+      lines: conversation.studentConfirmed ? [closed, "The student's college can still read it."] : [closed],
+    };
+  }
+  if (conversation.organisation !== "verified") {
+    return {
+      title: "You cannot send messages at the moment",
+      lines: ["Your organisation cannot send messages while it is not verified."],
+    };
+  }
+  if (!conversation.studentConfirmed) {
+    return {
+      title: "This conversation is on hold",
+      lines: ["You can write here once the student's college has confirmed them."],
+    };
+  }
+  return null;
 }
 
 // What a conversation is about. Every application has one thread and every placement has

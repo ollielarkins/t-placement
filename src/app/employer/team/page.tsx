@@ -12,7 +12,7 @@ import { isUuid } from "@/lib/documents/files";
 import { siteOrigin } from "@/lib/env";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { MEMBERSHIP_ROLES } from "@/lib/labels";
-import { hasExpired, invitationLink, sendInstruction } from "@/lib/team/invitations";
+import { hasExpired, invitationLink, sendInstruction, whyCannotInvite } from "@/lib/team/invitations";
 import { cancelInvitationHref, changeRoleHref, removeMemberHref, teamHref } from "@/lib/team/links";
 import { TEAM_NOTICES } from "@/lib/team/notices";
 import { listInvitations, listMembers, MEMBERS_PER_PAGE } from "@/lib/team/queries";
@@ -40,6 +40,8 @@ export default async function TeamPage({ searchParams }: PageProps<"/employer/te
 
   const origin = siteOrigin();
   const now = new Date();
+  // Only a verified organisation can invite anyone. Until then its admins are told why.
+  const cannotInvite = whyCannotInvite(organisation.status);
   // Straight after inviting someone the address carries the invitation's id, and the page
   // shows its link at the top. Only an invitation of this organisation is ever found here.
   const justInvited = isUuid(query.invited)
@@ -119,26 +121,34 @@ export default async function TeamPage({ searchParams }: PageProps<"/employer/te
 
       {isOrganisationAdmin ? (
         <>
-          <Card className="mt-10 max-w-2xl">
-            <CardTitle>Invite someone</CardTitle>
-            <p className="mt-2 text-sm">
-              We do not email invitations yet. When you invite someone you get a link to send to them yourself.
-            </p>
-            <div className="mt-4">
-              <ActionForm action={inviteSomeone} values={{ role: "member" }}>
-                <TextField
-                  name="email"
-                  type="email"
-                  label="Email address"
-                  hint="The address they will sign in with. The invitation only works for this address."
-                  autoComplete="off"
-                  maxLength={254}
-                />
-                <RadioField name="role" label="Role" options={ROLE_CHOICES} />
-                <SubmitButton pendingLabel="Creating">Create invitation</SubmitButton>
-              </ActionForm>
+          {cannotInvite ? (
+            <div className="mt-10 max-w-2xl">
+              <Notice title={cannotInvite}>
+                <TextLink href="/employer/organisation/verification">See your organisation&apos;s checks</TextLink>
+              </Notice>
             </div>
-          </Card>
+          ) : (
+            <Card className="mt-10 max-w-2xl">
+              <CardTitle>Invite someone</CardTitle>
+              <p className="mt-2 text-sm">
+                We do not email invitations yet. When you invite someone you get a link to send to them yourself.
+              </p>
+              <div className="mt-4">
+                <ActionForm action={inviteSomeone} values={{ role: "member" }}>
+                  <TextField
+                    name="email"
+                    type="email"
+                    label="Email address"
+                    hint="The address they will sign in with. The invitation only works for this address."
+                    autoComplete="off"
+                    maxLength={254}
+                  />
+                  <RadioField name="role" label="Role" options={ROLE_CHOICES} />
+                  <SubmitButton pendingLabel="Creating">Create invitation</SubmitButton>
+                </ActionForm>
+              </div>
+            </Card>
+          )}
 
           <h2 id="invitations" className="mb-4 mt-10 scroll-mt-6 text-xl font-semibold">
             Invitations waiting

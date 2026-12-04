@@ -4,6 +4,7 @@ import { createAccount, createEmployer, signIn } from "./support/people";
 import {
   alertSaying,
   cardTitled,
+  checkDocument,
   checkStep,
   countRows,
   createReadyEmployer,
@@ -172,7 +173,7 @@ test("the whole loop: an employer gives what is needed, an admin checks it and v
 test("verifying is refused when the employer changed its details after the admin opened the page", async ({ page }) => {
   const tpAdmin = await createPlatformAdmin();
   const name = uniqueName("Before Rename");
-  const { employer } = await createReadyEmployer("renamed", name, tpAdmin);
+  const { employer, insurance, riskAssessment } = await createReadyEmployer("renamed", name, tpAdmin);
 
   await signIn(page, tpAdmin.email);
   await page.goto(`/admin/employers/${employer.organisationId}`);
@@ -187,9 +188,16 @@ test("verifying is refused when the employer changed its details after the admin
   await verify.click();
   await expect(alertSaying(page, "These details changed after you opened this page. Check them again.")).toBeVisible();
   expect((await organisationRow(employer.organisationId)).status).toBe("pending");
-  // The page now shows the details as they are, and the box has to be ticked again.
+  // The page now shows the details as they are. A new name means the documents have to be
+  // checked again, so until they are the page does not offer to verify.
   await expect(page.getByRole("heading", { name: newName, level: 1 })).toBeVisible();
   await expect(cardTitled(page, "Organisation details")).toContainText(newName);
+  await expect(cardTitled(page, "Decision")).toContainText("This employer cannot be verified yet");
+  await expect(verify).toHaveCount(0);
+  expect((await documentsOf(employer.organisationId)).every((document) => document.checked_at === null)).toBe(true);
+  await checkDocument(tpAdmin, insurance);
+  await checkDocument(tpAdmin, riskAssessment);
+  await page.reload();
   await expect(confirm).not.toBeChecked();
 
   // The same for the safeguarding lead.

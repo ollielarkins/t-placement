@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createAccountAt, createEmployer, newEmail, signIn } from "./support/people";
+import { createAccountAt, newEmail, signIn } from "./support/people";
+import { verifiedEmployer } from "./support/pipeline";
 import {
   acceptInvitation,
   alertSaying,
@@ -20,7 +21,7 @@ const invitationRow = (page: Page, email: string) =>
   page.getByRole("table", { name: "Invitations nobody has accepted yet, newest first" }).getByRole("row").filter({ hasText: email });
 
 test("inviting, cancelling, changing a role and removing someone with no JavaScript", async ({ page, baseURL }) => {
-  const employer = await createEmployer("nojs-team", "No Script Team Ltd");
+  const employer = await verifiedEmployer("nojs-team", "No Script Team Ltd");
   const first = newEmail("nojs-cancelled");
   const second = newEmail("nojs-joins");
 

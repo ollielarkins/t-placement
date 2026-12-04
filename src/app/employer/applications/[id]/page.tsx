@@ -15,7 +15,7 @@ import { APPLICATION_STATUS, LISTING_STATUS } from "@/lib/labels";
 import { listingLink } from "@/lib/listings/links";
 import { placesFilled, placesSummary } from "@/lib/listings/words";
 import { getThread } from "@/lib/messages/thread";
-import { whyClosed } from "@/lib/messages/words";
+import { cannotWrite } from "@/lib/messages/words";
 import { placementLink } from "@/lib/placements/links";
 import { shortlistApplication } from "../actions";
 
@@ -78,7 +78,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
             <p className="mt-3">
               <StatusBadge status={application.status} labels={APPLICATION_STATUS} />
             </p>
-            <p className="mt-3 text-sm">{statusMeaning(application.status)}</p>
+            <p className="mt-3 text-sm">{statusMeaning(application.status, placement?.status ?? null)}</p>
             {application.status === "rejected" && application.status_reason ? (
               <div className="mt-3 text-sm">
                 <p className="font-semibold text-navy">The reason you gave the student</p>
@@ -150,7 +150,12 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
               studentName={student.name}
               allHref={applicationLink(application.id, { messages: "all", fragment: "messages" })}
               justSent={query.notice === "message-sent"}
-              closed={whyClosed(application.status)}
+              stopped={cannotWrite({
+                application: application.status,
+                placement: placement?.status ?? null,
+                organisation: organisation.status,
+                studentConfirmed: student.college !== null,
+              })}
             />
           </div>
         ) : null}

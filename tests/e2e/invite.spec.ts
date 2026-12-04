@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { emailLink } from "./support/mail";
 import { createAccount, createAccountAt, createEmployer, newEmail, PASSWORD, signIn } from "./support/people";
+import { verifiedEmployer } from "./support/pipeline";
 import {
   alertSaying,
   cancelInvitation,
@@ -50,7 +51,7 @@ async function expectCannotBeUsed(page: Page) {
 }
 
 test("someone who is signed out opens their invitation, signs in and joins", async ({ page, browser }) => {
-  const employer = await createEmployer("invite-admin", "Joinable Works Ltd");
+  const employer = await verifiedEmployer("invite-admin", "Joinable Works Ltd");
   const email = newEmail("invited");
   const invitation = await invite(employer, employer.organisationId, email);
   const colleague = await createAccountAt(email, "Robin Colleague");
@@ -111,7 +112,7 @@ test("someone who is signed out opens their invitation, signs in and joins", asy
 });
 
 test("an invitation to be an admin makes an admin, however the address was typed", async ({ page }) => {
-  const employer = await createEmployer("invite-as-admin", "Second Admin Works Ltd");
+  const employer = await verifiedEmployer("invite-as-admin", "Second Admin Works Ltd");
   const tag = randomUUID().slice(0, 8);
   // Typed with capitals and spaces by the person inviting; the account signs in in lower case.
   const invitation = await invite(employer, employer.organisationId, `  New.Admin-${tag}@Example.Test `, "admin");
@@ -139,7 +140,7 @@ test("an invitation to be an admin makes an admin, however the address was typed
 });
 
 test("an invitation sent to another address cannot be used, and its address is never shown", async ({ page }) => {
-  const employer = await createEmployer("invite-wrong", "Right Address Works Ltd");
+  const employer = await verifiedEmployer("invite-wrong", "Right Address Works Ltd");
   const invitedEmail = newEmail("meant-for");
   const invitation = await invite(employer, employer.organisationId, invitedEmail);
   const invited = await createAccountAt(invitedEmail, "Robin Colleague");
@@ -147,7 +148,7 @@ test("an invitation sent to another address cannot be used, and its address is n
 
   // Someone else has got hold of the link. They have an invitation of their own elsewhere.
   const other = await createAccount("not-meant-for", "Jo Other");
-  const elsewhere = await createEmployer("invite-elsewhere", "Somewhere Else Ltd");
+  const elsewhere = await verifiedEmployer("invite-elsewhere", "Somewhere Else Ltd");
   const ownInvitation = await invite(elsewhere, elsewhere.organisationId, other.email);
 
   await signIn(page, other.email);
@@ -192,7 +193,7 @@ test("an invitation sent to another address cannot be used, and its address is n
 });
 
 test("someone who already belongs to an organisation cannot join another", async ({ page }) => {
-  const employer = await createEmployer("invite-second-org", "One At A Time Ltd");
+  const employer = await verifiedEmployer("invite-second-org", "One At A Time Ltd");
   const settled = await createEmployer("invite-settled", "Already Home Ltd");
   const invitation = await invite(employer, employer.organisationId, settled.email, "admin");
   const link = linkFor(invitation.token);
@@ -219,7 +220,7 @@ test("someone who already belongs to an organisation cannot join another", async
 });
 
 test("a student's account and a T-Placement admin's account cannot join an employer", async ({ page, browser }) => {
-  const employer = await createEmployer("invite-kinds", "Employers Only Ltd");
+  const employer = await verifiedEmployer("invite-kinds", "Employers Only Ltd");
   const college = await createCollege("invite-college");
   const student = await createStudent(college);
   const platformAdmin = await createPlatformAdmin("invite-tp-admin");
@@ -257,7 +258,7 @@ test("a student's account and a T-Placement admin's account cannot join an emplo
 });
 
 test("an invitation works once: pressing Join a second time joins nobody twice", async ({ page, context }) => {
-  const employer = await createEmployer("invite-twice", "Only Once Works Ltd");
+  const employer = await verifiedEmployer("invite-twice", "Only Once Works Ltd");
   const email = newEmail("twice");
   const invitation = await invite(employer, employer.organisationId, email);
   const colleague = await createAccountAt(email, "Robin Colleague");
@@ -285,7 +286,7 @@ test("an invitation works once: pressing Join a second time joins nobody twice",
 });
 
 test("a link that cannot be used says the same thing whatever the reason", async ({ page }) => {
-  const employer = await createEmployer("invite-dead-links", "Quiet Works Ltd");
+  const employer = await verifiedEmployer("invite-dead-links", "Quiet Works Ltd");
   const email = newEmail("dead-links");
   const person = await createAccountAt(email, "Robin Colleague");
   // The person the invitations were sent to is looking: even they are told nothing more.
@@ -337,7 +338,7 @@ test("a link that cannot be used says the same thing whatever the reason", async
 });
 
 test("an invitation that is cancelled or runs out while its page is open cannot be used", async ({ page, context }) => {
-  const employer = await createEmployer("invite-stale", "Too Late Works Ltd");
+  const employer = await verifiedEmployer("invite-stale", "Too Late Works Ltd");
   const email = newEmail("too-late");
   const person = await createAccountAt(email, "Robin Colleague");
   await signIn(page, email);
@@ -395,15 +396,15 @@ test("invitations from a college are worded for what they are, and lead to the h
 test("get started offers the invitations waiting for someone's address before the form", async ({ page }) => {
   const email = newEmail("several");
   const person = await createAccountAt(email, "Robin Colleague");
-  const older = await createEmployer("invite-older", "Older Invitation Ltd");
-  const newer = await createEmployer("invite-newer", "Newer Invitation Ltd");
-  const quiet = await createEmployer("invite-quiet", "Not Offered Ltd");
+  const older = await verifiedEmployer("invite-older", "Older Invitation Ltd");
+  const newer = await verifiedEmployer("invite-newer", "Newer Invitation Ltd");
+  const quiet = await verifiedEmployer("invite-quiet", "Not Offered Ltd");
   const asMember = await invite(older, older.organisationId, email);
   const asAdmin = await invite(newer, newer.organisationId, email, "admin");
   // Not offered: one that has run out, one that was cancelled, and one for somebody else.
   const ranOut = await invite(quiet, quiet.organisationId, email);
   await expireInvitation(ranOut.id);
-  const gone = await createEmployer("invite-gone", "Cancelled Invitation Ltd");
+  const gone = await verifiedEmployer("invite-gone", "Cancelled Invitation Ltd");
   await cancelInvitation(gone, (await invite(gone, gone.organisationId, email)).id);
   const forSomeoneElse = await invite(gone, gone.organisationId, newEmail("somebody-else"));
 
@@ -453,7 +454,7 @@ test("get started offers the invitations waiting for someone's address before th
 test("an invitation cancelled while get started is open is explained, and the form is still there", async ({ page }) => {
   const email = newEmail("one-waiting");
   const person = await createAccountAt(email, "Robin Colleague");
-  const employer = await createEmployer("invite-withdrawn", "Changed Its Mind Ltd");
+  const employer = await verifiedEmployer("invite-withdrawn", "Changed Its Mind Ltd");
   const invitation = await invite(employer, employer.organisationId, email);
 
   await signIn(page, email);
@@ -497,7 +498,7 @@ test("get started shows the ten newest invitations and says so", async ({ page }
 });
 
 test("someone invited before they had an account signs up and is offered the organisation", async ({ page }) => {
-  const employer = await createEmployer("invite-newcomer", "First Day Works Ltd");
+  const employer = await verifiedEmployer("invite-newcomer", "First Day Works Ltd");
   const email = newEmail("newcomer");
   const invitation = await invite(employer, employer.organisationId, email);
   const link = linkFor(invitation.token);
@@ -539,7 +540,7 @@ test("someone invited before they had an account signs up and is offered the org
 });
 
 test("an address that only looks like the invited one is not offered the invitation", async ({ browser }) => {
-  const employer = await createEmployer("invite-lookalike", "Look Closely Works Ltd");
+  const employer = await verifiedEmployer("invite-lookalike", "Look Closely Works Ltd");
   const tag = randomUUID().slice(0, 8);
   const invitation = await invite(employer, employer.organisationId, `robin-${tag}@example.test`);
   // The invited address with more on the end, and with more at the start.

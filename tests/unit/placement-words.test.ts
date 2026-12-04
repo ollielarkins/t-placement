@@ -106,6 +106,11 @@ describe("what an employer can do to a placement", () => {
     expect(placementMoves("approved")).toEqual({ start: true, pause: false, resume: false, complete: false, endEarly: true });
     expect(placementMoves("in_progress")).toEqual({ start: false, pause: true, resume: false, complete: true, endEarly: true });
     expect(placementMoves("paused")).toEqual({ start: false, pause: false, resume: true, complete: false, endEarly: true });
+    expect(placementMoves("paused", "employer")).toEqual({ start: false, pause: false, resume: true, complete: false, endEarly: true });
+  });
+
+  it("leaves restarting to the college when the college paused the placement", () => {
+    expect(placementMoves("paused", "college")).toEqual({ start: false, pause: false, resume: false, complete: false, endEarly: true });
   });
 
   it("is nothing while the college decides, or once the placement is over", () => {

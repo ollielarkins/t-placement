@@ -83,7 +83,9 @@ export const SAME_REPORT_MINUTES = 10;
 
 // One person can send this many reports in that time before being asked to wait. It is set
 // far above what anyone writing by hand would send, so that it only ever stops a flood:
-// each report is sent to every T-Placement admin. The database itself has no limit.
+// each report is sent to every T-Placement admin. The database keeps the same limit (more
+// than 20 in ten minutes, or 50 in a day, is refused), so this only says it first, in the
+// site's own words.
 export const REPORTS_AT_ONCE = 20;
 
 // ---------------------------------------------------------------------------

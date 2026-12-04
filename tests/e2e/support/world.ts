@@ -248,7 +248,9 @@ export async function createVerifiedEmployer(
   return employer;
 }
 
-// Someone else in the employer's organisation: invited by its admin, then joins.
+// Someone else in the employer's organisation. In a verified organisation its admin invites
+// them and they join, as on the site. An organisation that is not verified cannot invite
+// anyone, so there the membership is made directly, the way T-Placement would add someone.
 export async function addColleague(
   employer: Employer,
   label = "colleague",
@@ -256,6 +258,20 @@ export async function addColleague(
   fullName = "Robin Colleague",
 ): Promise<Colleague> {
   const email = newEmail(label);
+  const organisation = await done(
+    "Could not read the organisation",
+    adminClient().from("organisations").select("status").eq("id", employer.organisationId).single(),
+  );
+  if (organisation?.status !== "verified") {
+    const account = await createAccountAt(email, fullName);
+    const admin = adminClient();
+    await done("Could not set the role", admin.from("profiles").update({ role: "employer" }).eq("id", account.id).select("id"));
+    await done(
+      "Could not add the colleague",
+      admin.from("memberships").insert({ user_id: account.id, organisation_id: employer.organisationId, role }),
+    );
+    return { ...account, organisationId: employer.organisationId, organisationName: employer.organisationName };
+  }
   const inviter = await actingAs(employer);
   await done(
     "Could not send the invitation",

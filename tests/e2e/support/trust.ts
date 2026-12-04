@@ -507,29 +507,33 @@ export async function confirmHours(employer: Pick<Account, "email" | "password">
   if (error) throw new Error(`Could not confirm the hours: ${error.message}`);
 }
 
+// An organisation as it is stored. The reason T-Placement gave for its status is kept in a
+// table of its own, read with it and given back as `status_note`.
 export async function organisationRow(organisationId: string) {
   const { data, error } = await adminClient()
     .from("organisations")
-    .select("name, status, status_note, verified_at, employer:employers(companies_house_number, charity_number, safeguarding_lead_name, safeguarding_lead_email, safeguarding_lead_phone, insurance_expires_on, risk_assessment_on)")
+    .select("name, status, verified_at, status_notes:organisation_status_notes(note), employer:employers(companies_house_number, charity_number, safeguarding_lead_name, safeguarding_lead_email, safeguarding_lead_phone, insurance_expires_on, risk_assessment_on)")
     .eq("id", organisationId)
     .single();
   if (error) throw new Error(`Could not read the organisation: ${error.message}`);
-  return data as unknown as {
-    name: string;
-    status: string;
-    status_note: string | null;
-    verified_at: string | null;
-    employer: {
-      companies_house_number: string | null;
-      charity_number: string | null;
-      safeguarding_lead_name: string | null;
-      safeguarding_lead_email: string | null;
-      safeguarding_lead_phone: string | null;
-      insurance_expires_on: string | null;
-      risk_assessment_on: string | null;
-    };
-  };
+  const { status_notes, ...row } = data as unknown as StoredOrganisation & { status_notes: { note: string } | null };
+  return { ...row, status_note: status_notes?.note ?? null };
 }
+
+type StoredOrganisation = {
+  name: string;
+  status: string;
+  verified_at: string | null;
+  employer: {
+    companies_house_number: string | null;
+    charity_number: string | null;
+    safeguarding_lead_name: string | null;
+    safeguarding_lead_email: string | null;
+    safeguarding_lead_phone: string | null;
+    insurance_expires_on: string | null;
+    risk_assessment_on: string | null;
+  };
+};
 
 // ---------------------------------------------------------------------------
 // Finding things on a page

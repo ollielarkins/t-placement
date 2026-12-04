@@ -69,8 +69,19 @@ test("checking an employer's documents and verifying it with no JavaScript", asy
   await page.getByRole("button", { name: "Verify employer" }).click();
   await expect(alertSaying(page, "These details changed after you opened this page. Check them again.")).toBeVisible();
   await expect(page.getByRole("heading", { name: newName, level: 1 })).toBeVisible();
-  await expect(page.getByLabel("I have checked this employer's details and read its documents")).not.toBeChecked();
   expect((await organisationRow(employer.organisationId)).status).toBe("pending");
+
+  // A new name means the documents are checked again: until then the page does not offer
+  // to verify.
+  await expect(cardTitled(page, "Decision")).toContainText("This employer cannot be verified yet");
+  await expect(page.getByLabel("I have checked this employer's details and read its documents")).toHaveCount(0);
+  expect((await documentsOf(employer.organisationId)).every((document) => document.checked_at === null)).toBe(true);
+  for (const file of ["certificate.pdf", "risk-assessment.pdf"]) {
+    await documents.getByRole("link", { name: `Check this document ${file}` }).click();
+    await expect(page.getByRole("heading", { name: "Check this document" })).toBeVisible();
+    await page.getByRole("button", { name: "Mark as checked" }).click();
+    await expect(page).toHaveURL(`${employerPage}?notice=document-checked`);
+  }
 
   await page.getByLabel("I have checked this employer's details and read its documents").check();
   await page.getByRole("button", { name: "Verify employer" }).click();

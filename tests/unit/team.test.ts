@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MEMBERSHIP_ROLE_IN_A_SENTENCE, MEMBERSHIP_ROLES } from "@/lib/labels";
 import { inviteSchema, roleSchema } from "@/lib/team/forms";
-import { hasExpired, invitationLink, sendInstruction } from "@/lib/team/invitations";
+import { hasExpired, invitationLink, sendInstruction, whyCannotInvite } from "@/lib/team/invitations";
 import { cancelInvitationHref, changeRoleHref, removeMemberHref, teamHref } from "@/lib/team/links";
 import { TEAM_NOTICES } from "@/lib/team/notices";
 import { ROLE_HINTS, roleFrom, ROLES } from "@/lib/team/roles";
@@ -116,6 +116,15 @@ describe("an invitation link", () => {
     expect(sendInstruction("robin@example.test", "2027-06-17T14:05:00Z")).toBe(
       "Send this link to robin@example.test. It works once, only for that email address, until 17 June 2027 at 15:05.",
     );
+  });
+});
+
+describe("who can invite", () => {
+  it("is only a verified organisation, and the others are told why", () => {
+    expect(whyCannotInvite("verified")).toBeNull();
+    expect(whyCannotInvite("pending")).toBe("You can invite colleagues once your organisation is verified.");
+    expect(whyCannotInvite("rejected")).toBe("You can invite colleagues once your organisation is verified.");
+    expect(whyCannotInvite("suspended")).toBe("You cannot invite anyone while your organisation is suspended.");
   });
 });
 

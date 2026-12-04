@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { createEmployer, signIn } from "./support/people";
-import { alertSaying, listingIds, listingRow, setHiddenField, sharedAdmin, verifiedEmployer } from "./support/pipeline";
+import { alertSaying, cardCalled, listingIds, listingRow, setHiddenField, sharedAdmin, verifiedEmployer } from "./support/pipeline";
 import {
   actingAs,
   createCollege,
@@ -405,11 +405,13 @@ test("the number of places cannot drop below the students who have accepted one"
   await expect(page.getByText("2 students have already accepted a place. Enter 2 or more.")).toBeVisible();
   expect(await listingRow(listingId)).toMatchObject({ places: 3, status: "live" });
 
-  // Down to the places already taken is allowed. The listing stays live, and the page
-  // says what that means.
+  // Down to the places already taken is allowed. Every place is then taken, so the listing
+  // closes, as it does when a student accepts the last place.
   await page.getByLabel("Number of places").fill("2");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("status")).toContainText("Your changes have been saved.");
-  expect(await listingRow(listingId)).toMatchObject({ places: 2, status: "live" });
-  await expect(page.getByText("All 2 places are filled. Students can still apply until you pause or close the listing.")).toBeVisible();
+  expect(await listingRow(listingId)).toMatchObject({ places: 2, status: "closed" });
+  await expect(cardCalled(page, "Status")).toContainText("Closed");
+  await expect(cardCalled(page, "Status")).toContainText("All 2 places are filled.");
+  await expect(page.getByRole("button", { name: "Publish listing again" })).toHaveCount(0);
 });

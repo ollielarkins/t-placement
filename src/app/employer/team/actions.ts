@@ -27,7 +27,11 @@ const ADMINS_ONLY = {
 };
 
 // What the database says about the address itself. These are shown beside the box.
-const ADDRESS_PROBLEMS = new Set(["Enter a valid email address.", "That person is already in your organisation."]);
+const ADDRESS_PROBLEMS = new Set([
+  "Enter a valid email address.",
+  "That person is already in your organisation.",
+  "You have invited this address 5 times today. Try again tomorrow.",
+]);
 
 const INVITATION_GONE = "That invitation no longer exists. It may have been cancelled already.";
 const NOT_IN_TEAM = "That person is not in your organisation.";

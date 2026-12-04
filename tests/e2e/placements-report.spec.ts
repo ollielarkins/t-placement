@@ -3,12 +3,12 @@ import { signIn } from "./support/people";
 import {
   alertSaying,
   cardCalled,
+  moveToCollege,
   notificationsFor,
   reportsAbout,
   setHiddenField,
   sharedAdmin,
   toldOfReport,
-  unconfirmedStudent,
   verifiedEmployer,
 } from "./support/pipeline";
 import {
@@ -178,11 +178,16 @@ test("the same report sent twice is received once", async ({ page }) => {
 
 test("when the college has not confirmed the student, the page says the college is not told", async ({ page }) => {
   const employer = await verifiedEmployer("report-unconfirmed");
-  const college = await createCollege("report-unconfirmed", { name: "Unconfirming Test College" });
-  const student = await unconfirmedStudent(college, "Casey Unconfirmed");
+  const college = await createCollege("report-unconfirmed", { name: "Refusing Test College" });
+  const student = await createStudent(college, "Casey Unconfirmed");
   const applicationId = await applyTo(student, await publishListing(employer));
   await setApplicationStatus(employer, applicationId, "offered");
   const placementId = await acceptOffer(student, applicationId);
+  // The college refuses the placement, and the student moves to another college, which has
+  // not confirmed them yet. (A placement under way always has a confirmed student.)
+  await decidePlacement(college, placementId, false, "We are not sure this employer suits this student.");
+  const newCollege = await createCollege("report-moved", { name: "Unconfirming Test College" });
+  await moveToCollege(student, newCollege, "Casey Unconfirmed");
   await signIn(page, employer.email);
 
   await page.goto(`/employer/placements/${placementId}/report`);
@@ -205,6 +210,7 @@ test("when the college has not confirmed the student, the page says the college 
   expect(notified.length).toBeGreaterThan(0);
   expect(notified.filter((person) => person.role !== "admin")).toEqual([]);
   expect(await notificationsFor(college.staff.id, "report_raised")).toEqual({ total: 0, unread: 0 });
+  expect(await notificationsFor(newCollege.staff.id, "report_raised")).toEqual({ total: 0, unread: 0 });
 });
 
 test("a concern can be raised whatever became of the placement, by any member", async ({ page }) => {

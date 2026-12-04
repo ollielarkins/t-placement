@@ -1,5 +1,6 @@
 import { formatDateTime } from "@/lib/format";
 import { APPLICATION_STATUS } from "@/lib/labels";
+import type { PlacementStatus } from "@/lib/placements/filters";
 import { APPLICATION_STATUSES, type ApplicationStatus } from "./filters";
 
 // Small pieces of wording about applications, kept together so every page says the same
@@ -19,7 +20,7 @@ export function dayOf(timestamp: string | null | undefined): string {
 }
 
 // Where an application stands, in a sentence for the employer.
-export function statusMeaning(status: ApplicationStatus): string {
+export function statusMeaning(status: ApplicationStatus, placement: PlacementStatus | null = null): string {
   switch (status) {
     case "applied":
       return "This application is new. The student is waiting to hear from you.";
@@ -32,6 +33,9 @@ export function statusMeaning(status: ApplicationStatus): string {
     case "rejected":
       return "You told the student this application was not successful.";
     case "withdrawn":
+      // A placement that did not go ahead takes its application with it.
+      if (placement === "rejected") return "The student accepted your offer, but their college did not approve the placement.";
+      if (placement === "cancelled") return "The student accepted your offer, then cancelled the placement before their college approved it.";
       return "The student withdrew this application.";
   }
 }

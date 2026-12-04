@@ -18,6 +18,6 @@ export const messageSchema = z.object({
 });
 
 // One person can send this many messages in a minute before being asked to slow down.
-// It is a courtesy limit against a stuck key or a flood, not a security boundary: the
-// database itself has no limit.
+// It is a courtesy limit against a stuck key or a flood. The database has a limit of its
+// own (10 in one clock minute, 500 in a day), which is the one that holds.
 export const MESSAGES_A_MINUTE = 10;

@@ -22,7 +22,8 @@ import {
   statusSaying,
   waitingInvitationsOf,
 } from "./support/trust";
-import { addColleague } from "./support/world";
+import { sharedAdmin, verifiedEmployer } from "./support/pipeline";
+import { addColleague, setOrganisationStatus, verifyEmployer } from "./support/world";
 
 // The team page: who is in an employer's organisation, and what its admins can do about
 // it. These stories follow an admin inviting, cancelling, changing roles and removing, and
@@ -38,8 +39,46 @@ const newInvitation = (page: Page) => page.getByRole("region", { name: "New invi
 const member = (page: Page) => page.getByRole("radio", { name: /^Member/ });
 const admin = (page: Page) => page.getByRole("radio", { name: /^Admin/ });
 
+test("an organisation can invite colleagues only once it is verified, and is told so until then", async ({ page }) => {
+  test.setTimeout(60_000);
+  const employer = await createEmployer("team-pending", "Not Yet Works Ltd");
+  await signIn(page, employer.email);
+  await page.goto(TEAM);
+  await expect(page.getByRole("heading", { name: "Team", level: 1 })).toBeVisible();
+  await expect(page.getByText("You can invite colleagues once your organisation is verified.")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "See your organisation's checks" })).toHaveAttribute(
+    "href",
+    "/employer/organisation/verification",
+  );
+  await expect(page.getByLabel("Email address")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create invitation" })).toHaveCount(0);
+  // The database refuses too, whoever asks it.
+  await expect(invite(employer, employer.organisationId, newEmail("too-soon"))).rejects.toThrow(
+    "Your organisation cannot send invitations while it is not verified.",
+  );
+
+  // Once verified, the form is there.
+  const admin = await sharedAdmin();
+  await verifyEmployer(employer, admin);
+  await page.reload();
+  await expect(page.getByText("You can invite colleagues once your organisation is verified.")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create invitation" })).toBeVisible();
+
+  // While suspended, it is gone again, and an invitation sent before cannot be used.
+  const waitingEmail = newEmail("sent-before");
+  const sentBefore = await invite(employer, employer.organisationId, waitingEmail);
+  await setOrganisationStatus(admin, employer.organisationId, "suspended", "Checking a complaint.");
+  await page.reload();
+  await expect(page.getByText("You cannot invite anyone while your organisation is suspended.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create invitation" })).toHaveCount(0);
+  await expect(invitationRow(page, waitingEmail)).toBeVisible();
+  const invited = await createAccountAt(waitingEmail, "Robin Waiting");
+  await expect(acceptInvitation(invited, sentBefore.token)).rejects.toThrow("This invitation is invalid or has expired.");
+  expect(await rolesIn(employer.organisationId)).toEqual({ [employer.id]: "admin" });
+});
+
 test("an admin invites a colleague and is given the link to send", async ({ page, baseURL }) => {
-  const employer = await createEmployer("team-invite", "Invite Works Ltd");
+  const employer = await verifiedEmployer("team-invite", "Invite Works Ltd");
   const email = newEmail("invited");
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
 
@@ -122,7 +161,7 @@ test("an admin invites a colleague and is given the link to send", async ({ page
 });
 
 test("a second invitation to an address replaces the first, and someone already in the team cannot be invited", async ({ page }) => {
-  const employer = await createEmployer("team-again");
+  const employer = await verifiedEmployer("team-again");
   const colleague = await addColleague(employer, "already-in");
   const email = newEmail("twice");
   const first = await invite(employer, employer.organisationId, email, "member");
@@ -155,7 +194,7 @@ test("a second invitation to an address replaces the first, and someone already 
 });
 
 test("an admin cancels an invitation after a step to confirm", async ({ page }) => {
-  const employer = await createEmployer("team-cancel");
+  const employer = await verifiedEmployer("team-cancel");
   const email = newEmail("cancelled");
   const kept = newEmail("kept");
   const invitation = await invite(employer, employer.organisationId, email, "admin");
@@ -191,7 +230,7 @@ test("an admin cancels an invitation after a step to confirm", async ({ page }) 
 });
 
 test("an invitation that has run out says so, and one that has been accepted cannot be cancelled", async ({ page }) => {
-  const employer = await createEmployer("team-expired");
+  const employer = await verifiedEmployer("team-expired");
   const expiredEmail = newEmail("ran-out");
   const expired = await invite(employer, employer.organisationId, expiredEmail);
   await expireInvitation(expired.id);
@@ -232,7 +271,7 @@ test("an invitation that has run out says so, and one that has been accepted can
 });
 
 test("with 100 invitations waiting, no more can be made until one is cancelled", async ({ page }) => {
-  const employer = await createEmployer("team-full");
+  const employer = await verifiedEmployer("team-full");
   await addManyInvitations(employer.organisationId, employer, 100);
   const email = newEmail("one-too-many");
 
@@ -258,7 +297,7 @@ test("with 100 invitations waiting, no more can be made until one is cancelled",
 });
 
 test("an admin makes a colleague an admin, and a member again", async ({ page, browser }) => {
-  const employer = await createEmployer("team-roles");
+  const employer = await verifiedEmployer("team-roles");
   const colleague = await addColleague(employer, "promoted");
 
   await signIn(page, employer.email);
@@ -296,7 +335,7 @@ test("an admin makes a colleague an admin, and a member again", async ({ page, b
 });
 
 test("nobody changes their own role or removes themselves", async ({ page }) => {
-  const employer = await createEmployer("team-self");
+  const employer = await verifiedEmployer("team-self");
   const colleague = await addColleague(employer, "the-other-one");
 
   await signIn(page, employer.email);
@@ -326,7 +365,7 @@ test("nobody changes their own role or removes themselves", async ({ page }) => 
 });
 
 test("an admin removes a colleague, who loses access at once", async ({ page, browser }) => {
-  const employer = await createEmployer("team-remove", "Removal Works Ltd");
+  const employer = await verifiedEmployer("team-remove", "Removal Works Ltd");
   const colleague = await addColleague(employer, "leaver");
   const colleaguePage = await signedInAs(browser, colleague);
   await colleaguePage.goto(TEAM);
@@ -371,7 +410,7 @@ test("an admin removes a colleague, who loses access at once", async ({ page, br
 });
 
 test("removing someone who has already gone says that nobody was removed", async ({ page }) => {
-  const employer = await createEmployer("team-gone");
+  const employer = await verifiedEmployer("team-gone");
   const secondAdmin = await addColleague(employer, "second-admin", "admin", "Ashley Second");
   const colleague = await addColleague(employer, "already-gone");
 
@@ -396,7 +435,7 @@ test("removing someone who has already gone says that nobody was removed", async
 });
 
 test("a member who is not an admin sees the team and can change nothing", async ({ page }) => {
-  const employer = await createEmployer("team-member-view");
+  const employer = await verifiedEmployer("team-member-view");
   const plain = await addColleague(employer, "plain-member");
   const other = await addColleague(employer, "other-member", "member", "Ashley Other");
   const invitation = await invite(employer, employer.organisationId, newEmail("not-shown"));
@@ -437,7 +476,7 @@ test("a member who is not an admin sees the team and can change nothing", async 
 });
 
 test("someone who stops being an admin while a form is open is refused when they send it", async ({ page }) => {
-  const employer = await createEmployer("team-demoted");
+  const employer = await verifiedEmployer("team-demoted");
   const colleague = await addColleague(employer, "second-admin", "admin");
   const bystander = await addColleague(employer, "bystander", "member", "Ashley Bystander");
   const invitation = await invite(employer, employer.organisationId, newEmail("still-waiting"));
@@ -484,8 +523,8 @@ test("someone who stops being an admin while a form is open is refused when they
 
 test("another employer cannot see or change an organisation's team", async ({ page }) => {
   const [owner, other] = await Promise.all([
-    createEmployer("team-owner", "Owner Works Ltd"),
-    createEmployer("team-other", "Other Works Ltd"),
+    verifiedEmployer("team-owner", "Owner Works Ltd"),
+    verifiedEmployer("team-other", "Other Works Ltd"),
   ]);
   const [theirMember, myMember] = await Promise.all([
     addColleague(owner, "their-member", "member", "Jordan Theirs"),
@@ -549,7 +588,7 @@ test("another employer cannot see or change an organisation's team", async ({ pa
 });
 
 test("a long team is shown 50 to a page", async ({ page }) => {
-  const employer = await createEmployer("team-paged");
+  const employer = await verifiedEmployer("team-paged");
   const crowd = await addManyMembers(employer.organisationId, 51);
   const last = crowd[50];
 
@@ -584,7 +623,7 @@ test("a long team is shown 50 to a page", async ({ page }) => {
 });
 
 test("a signed-out visitor is sent to sign in", async ({ page }) => {
-  const employer = await createEmployer("team-signed-out");
+  const employer = await verifiedEmployer("team-signed-out");
   const colleague = await addColleague(employer, "seen-by-nobody");
   const invitation = await invite(employer, employer.organisationId, newEmail("unseen"));
 
@@ -600,7 +639,7 @@ test("a signed-out visitor is sent to sign in", async ({ page }) => {
 });
 
 test("someone with an account and no organisation is sent to set one up", async ({ page }) => {
-  const employer = await createEmployer("team-no-org");
+  const employer = await verifiedEmployer("team-no-org");
   const colleague = await addColleague(employer, "soon-removed");
   await removeColleague(employer, employer.organisationId, colleague);
 

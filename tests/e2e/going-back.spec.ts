@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createEmployer, newEmail, signIn } from "./support/people";
-import { cardCalled, sharedAdmin } from "./support/pipeline";
+import { cardCalled, sharedAdmin, verifiedEmployer } from "./support/pipeline";
 import { cardTitled, checkStep, inWords, todayInUk, uniqueName } from "./support/trust";
 import { addDocument, setSafeguardingLead } from "./support/world";
 
@@ -17,7 +17,7 @@ const waitingInvitations = (page: Page) =>
   page.getByRole("table", { name: "Invitations nobody has accepted yet, newest first" });
 
 test("going back after inviting someone shows the invitation, and the dashboard's step as done so far", async ({ page }) => {
-  const employer = await createEmployer("back-team", "Back Button Ltd");
+  const employer = await verifiedEmployer("back-team", "Back Button Ltd");
   const email = newEmail("back-invited");
   await signIn(page, employer.email);
   await expect(page).toHaveURL("/employer");

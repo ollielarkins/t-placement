@@ -1,4 +1,5 @@
 import { formatDateTime } from "@/lib/format";
+import type { Database } from "@/lib/supabase/database.types";
 
 // Invitations to join an organisation. No email is sent yet, so the person who invites
 // someone is given a link to pass on. These are the small pure parts: the link, whether an
@@ -18,4 +19,18 @@ export function hasExpired(expiresAt: string, now: Date = new Date()): boolean {
 // What to do with the link, said plainly: who it is for and how long it lasts.
 export function sendInstruction(email: string, expiresAt: string): string {
   return `Send this link to ${email}. It works once, only for that email address, until ${formatDateTime(expiresAt)}.`;
+}
+
+// Only a verified organisation can invite anyone: the database refuses the rest. Why the team
+// page has no form to invite someone, or null when it has one.
+export function whyCannotInvite(status: Database["public"]["Enums"]["verification_status"]): string | null {
+  switch (status) {
+    case "verified":
+      return null;
+    case "suspended":
+      return "You cannot invite anyone while your organisation is suspended.";
+    case "pending":
+    case "rejected":
+      return "You can invite colleagues once your organisation is verified.";
+  }
 }

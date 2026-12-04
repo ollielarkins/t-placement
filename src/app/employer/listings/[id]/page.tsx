@@ -75,15 +75,10 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
                 <TextLink href="/employer/organisation/verification">See what we need from you</TextLink>
               </p>
             ) : null}
+            {/* A listing closes by itself once every place is taken, whether by a student
+                accepting the last one or by lowering the places to those already taken. */}
             {filled && listing.status !== "draft" ? (
-              <p className="mt-2 text-sm">
-                <span className="font-semibold text-navy">{filled}</span>
-                {/* Only reached by lowering the number of places to those already taken:
-                    the listing does not close by itself then. */}
-                {listing.status === "live" && organisation.status === "verified"
-                  ? " Students can still apply until you pause or close the listing."
-                  : null}
-              </p>
+              <p className="mt-2 text-sm font-semibold text-navy">{filled}</p>
             ) : null}
             {listing.published_at ? (
               <p className="mt-2 text-sm text-muted">First published on {formatDateTime(listing.published_at)}.</p>

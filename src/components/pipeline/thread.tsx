@@ -5,6 +5,7 @@ import { Card, Notice, TextLink } from "@/components/ui/display";
 import { ActionForm, SubmitButton, TextAreaField } from "@/components/ui/form";
 import { formatDateTime } from "@/lib/format";
 import type { ThreadView } from "@/lib/messages/thread";
+import type { CannotWrite } from "@/lib/messages/words";
 
 type ThreadProps = {
   // From getThread() in src/lib/messages/thread.ts.
@@ -15,9 +16,9 @@ type ThreadProps = {
   allHref: Route;
   // True on the page shown straight after the person sent a message.
   justSent?: boolean;
-  // Why nobody can add to this conversation any more, when that is so (whyClosed() in
+  // Why the employer cannot add to this conversation, when that is so (cannotWrite() in
   // src/lib/messages/words.ts). The messages stay; the box to send another is left out.
-  closed?: string | null;
+  stopped?: CannotWrite | null;
 };
 
 // The messages about one application or one placement, oldest first, with a box to send
@@ -25,7 +26,7 @@ type ThreadProps = {
 //
 // Two places on it can be linked to: #messages (the heading) and #new-message (the box,
 // where the page lands after a message is sent).
-export function Thread({ thread, studentName, allHref, justSent = false, closed = null }: ThreadProps) {
+export function Thread({ thread, studentName, allHref, justSent = false, stopped = null }: ThreadProps) {
   const earlier = thread.total - thread.messages.length;
   return (
     <Card>
@@ -65,10 +66,13 @@ export function Thread({ thread, studentName, allHref, justSent = false, closed 
 
       <div id="new-message" className="mt-6 scroll-mt-40 space-y-4 border-t border-line pt-6">
         {justSent ? <Notice tone="success" title="Your message has been sent." /> : null}
-        {closed ? (
-          <Notice title="This conversation is closed">
-            <p>{closed}</p>
-            <p className="mt-1">The student&apos;s college can still read it.</p>
+        {stopped ? (
+          <Notice title={stopped.title}>
+            {stopped.lines.map((line, index) => (
+              <p key={line} className={index > 0 ? "mt-1" : undefined}>
+                {line}
+              </p>
+            ))}
           </Notice>
         ) : (
           <>
