@@ -18,12 +18,14 @@ import {
   createCollege,
   createStudent,
   deleteAccount,
+  placeStudent,
   publishListing,
   sendMessage,
   setApplicationStatus,
   threadFor,
   withdrawApplication,
 } from "./support/world";
+import { signedInAs } from "./support/trust";
 
 // The thread on the application page. The same component and the same action serve the
 // thread on the placement page.
@@ -125,6 +127,48 @@ test("what someone wrote before their account was deleted stays, with the side i
   await expect(conversation).toContainText("Thank you. I am Alex's tutor.");
 });
 
+test("someone who has left is shown by the name they had then, whatever they call themselves since", async ({ page, browser }) => {
+  const employer = await verifiedEmployer("message-leaver");
+  const colleague = await addColleague(employer, "message-leaver", "member", "Robin Colleague");
+  const college = await createCollege("message-leaver");
+  const student = await createStudent(college, "Alex Student");
+  const { placementId } = await placeStudent({ employer, college, student, listing: { title: "Bench fitting placement" } });
+  const threadId = await threadFor({ placementId });
+  await sendMessage(student, threadId, "Is there anywhere to park?");
+  await sendMessage(colleague, threadId, "Yes, behind the workshop.");
+
+  // The colleague leaves the organisation, then changes their name on their account page.
+  const leaverPage = await signedInAs(browser, colleague);
+  await leaverPage.goto("/employer/team/leave");
+  await leaverPage.getByRole("button", { name: "Leave organisation" }).click();
+  await expect(leaverPage).toHaveURL("/get-started?notice=organisation-left");
+  await leaverPage.goto("/account");
+  await leaverPage.getByLabel("Full name").fill("Robin Text Me Instead");
+  await leaverPage.getByRole("button", { name: "Save name" }).click();
+  await expect(leaverPage.getByRole("status")).toContainText("Your details have been saved.");
+  await expect(leaverPage.getByLabel("Full name")).toHaveValue("Robin Text Me Instead");
+  await leaverPage.context().close();
+
+  // The thread shows the name they had when they left.
+  await signIn(page, employer.email);
+  await page.goto(`/employer/placements/${placementId}`);
+  await expect(messagesCard(page).getByRole("listitem")).toHaveText([
+    /^Alex Student, student on .*Is there anywhere to park\?$/,
+    /^Robin Colleague on .*Yes, behind the workshop\.$/,
+  ]);
+  await expect(page.getByText("Text Me Instead")).toHaveCount(0);
+
+  // So does the list of conversations.
+  await page.goto("/employer/messages");
+  const conversation = page
+    .getByRole("list", { name: "Conversations" })
+    .getByRole("listitem")
+    .filter({ hasText: "Bench fitting placement" });
+  await expect(conversation).toContainText("Robin Colleague on");
+  await expect(conversation).toContainText("Yes, behind the workshop.");
+  await expect(page.getByText("Text Me Instead")).toHaveCount(0);
+});
+
 test("a message has to say something and fit in 5,000 characters", async ({ page }) => {
   const employer = await verifiedEmployer("message-rules");
   const college = await createCollege("message-rules");
@@ -149,6 +193,11 @@ test("a message has to say something and fit in 5,000 characters", async ({ page
   await card.getByRole("button", { name: "Send message" }).click();
   await expect(card.getByText("Write a shorter message, 5,000 characters or fewer")).toBeVisible();
   await expect(card.getByLabel("Your message")).toHaveValue(tooLong);
+
+  // Characters that show as nothing are not a message either.
+  await card.getByLabel("Your message").fill("\u2800\u200b\u2800");
+  await card.getByRole("button", { name: "Send message" }).click();
+  await expect(card.getByText("Write a message", { exact: true })).toBeVisible();
   expect(await messagesOn(threadId)).toEqual([]);
 
   // Exactly 5,000 goes through. A line break counts as one character, as people count it.

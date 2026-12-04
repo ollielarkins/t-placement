@@ -94,6 +94,13 @@ test("a concern is sent to T-Placement and the student's college, and confirmed"
   await expect(page.getByLabel("What happened?")).toHaveValue(tooLong);
   await expect(page.getByLabel("Health and safety")).toBeChecked();
   await expect(page.getByText("Choose what kind of concern it is")).toHaveCount(0);
+  await expect(page.getByText("Say what happened")).toHaveCount(0);
+  expect(await reportsAbout(placementId)).toEqual([]);
+
+  // Characters that show as nothing do not say what happened either.
+  await fillReport(page, "Health and safety", "\u2800\u200b\u2800");
+  await page.getByRole("button", { name: "Send report" }).click();
+  await expect(page.getByText("Say what happened")).toBeVisible();
   expect(await reportsAbout(placementId)).toEqual([]);
 
   // Sent: the words arrive exactly as written, and nothing in them is run as HTML.

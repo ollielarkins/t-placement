@@ -228,10 +228,12 @@ export function describe(kind: string, payload: unknown, viewer: Viewer, known: 
       );
     case "listing_reopened":
       // A listing that closed because every place was taken, when one of them comes free.
+      // Who can make it live again is on the listing's page: the employer, or only
+      // T-Placement when T-Placement paused it before it filled up.
       return toListing(
         listing
-          ? `A place has come free on your listing ${named(listing.title)}. It is paused until you make it live again.`
-          : "A place has come free on one of your listings. It is paused until you make it live again.",
+          ? `A place has come free on your listing ${named(listing.title)}. It is paused.`
+          : "A place has come free on one of your listings. It is paused.",
       );
     case "document_checked": {
       const documentKind = typeof data.kind === "string" && Object.hasOwn(DOCUMENT_CHECKED, data.kind) ? data.kind : "other";

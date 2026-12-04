@@ -7,10 +7,22 @@ import {
   notificationsFor,
   pausedByTplacement,
   setHiddenField,
+  tplacementPauseStands,
   verifiedEmployer,
 } from "./support/pipeline";
 import { expectNoAccess, removePlatformAdmin, signedInAs, statusSaying } from "./support/trust";
-import { createListing, createPlatformAdmin, publishListing, setListingStatus } from "./support/world";
+import {
+  acceptOffer,
+  applyTo,
+  createCollege,
+  createListing,
+  createPlatformAdmin,
+  createStudent,
+  publishListing,
+  setApplicationStatus,
+  setListingStatus,
+  setPlacementStatus,
+} from "./support/world";
 
 // T-Placement pausing one of an employer's listings from the employer's admin page. Once
 // T-Placement has paused a listing, only T-Placement can make it live again.
@@ -137,6 +149,73 @@ test("T-Placement can hold a listing the employer paused, and a button pressed t
   await expect(employerPage.getByRole("button", { name: /^Publish listing/ })).toHaveCount(0);
   await expect(cardCalled(employerPage, "Status").getByText("Paused by T-Placement", { exact: true })).toBeVisible();
   await employerPage.context().close();
+});
+
+test("T-Placement's pause outlasts the listing filling up, so a place that comes free is not the employer's to fill", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const tpAdmin = await createPlatformAdmin("tp-admin-full");
+  const employer = await verifiedEmployer("paused-then-full");
+  const college = await createCollege("paused-then-full");
+  const listingId = await publishListing(employer, { title: "Junior site engineer", places: 2 });
+  const draftId = await createListing(employer, { title: "Another placement" });
+  // A student takes one of the two places; their college has not approved it yet.
+  const student = await createStudent(college, "Alex Student");
+  const applicationId = await applyTo(student, listingId);
+  await setApplicationStatus(employer, applicationId, "offered");
+  const placementId = await acceptOffer(student, applicationId);
+
+  await signIn(page, tpAdmin.email);
+  await page.goto(`/admin/employers/${employer.organisationId}`);
+  await rowOf(page, "Junior site engineer").getByRole("button", { name: "Pause listing" }).click();
+  await expect(statusSaying(page, PAUSED_BY_US)).toBeVisible();
+
+  // The employer lowers the places to the one already taken. Every place is taken, so the
+  // listing closes, and T-Placement's pause stands.
+  const employerPage = await signedInAs(browser, employer);
+  await employerPage.goto(`/employer/listings/${listingId}/edit`);
+  await employerPage.getByLabel("Number of places").fill("1");
+  await employerPage.getByRole("button", { name: "Save changes" }).click();
+  await expect(employerPage.getByRole("status")).toContainText("Your changes have been saved.");
+  expect(await listingRow(listingId)).toMatchObject({ places: 1, status: "closed", closed_because_full: true });
+  expect(await tplacementPauseStands(listingId)).toBe(true);
+  expect(await pausedByTplacement(listingId)).toBe(false);
+  const status = cardCalled(employerPage, "Status");
+  await expect(status).toContainText("The only place is filled.");
+  await expect(status).toContainText(
+    "Every place is taken, so nobody else can apply. T-Placement paused this listing, so if a student gives up their place, it stays paused until T-Placement makes it live again.",
+  );
+  await expect(status.getByRole("link", { name: "contact@tplacement.co.uk" })).toBeVisible();
+
+  // The student gives up the place. The listing comes back paused, and still by T-Placement.
+  await setPlacementStatus(student, placementId, "cancelled");
+  expect(await listingRow(listingId)).toMatchObject({ status: "paused", closed_because_full: false });
+  expect(await pausedByTplacement(listingId)).toBe(true);
+  expect(await notificationsFor(employer.id, "listing_reopened")).toEqual({ total: 1, unread: 1 });
+  await employerPage.reload();
+  await expect(status.getByText("Paused by T-Placement", { exact: true })).toBeVisible();
+  await expect(status).toContainText("T-Placement has paused this listing, so nobody can apply. Only T-Placement can make it live again.");
+  await expect(employerPage.getByRole("button", { name: /^Publish listing/ })).toHaveCount(0);
+  await employerPage.goto("/notifications");
+  await expect(employerPage.getByText("A place has come free on your listing “Junior site engineer”. It is paused.")).toBeVisible();
+
+  // A form pointed at it anyway gets the database's answer, and nothing changes.
+  await employerPage.goto(`/employer/listings/${draftId}`);
+  await setHiddenField(employerPage, "listing_id", listingId);
+  await employerPage.getByRole("button", { name: "Publish listing" }).click();
+  await expect(alertSaying(employerPage, "T-Placement has paused this listing. Contact T-Placement to make it live again.")).toBeVisible();
+  expect(await listingRow(listingId)).toMatchObject({ status: "paused" });
+  await employerPage.context().close();
+
+  // T-Placement makes it live again, and the employer is told.
+  await page.reload();
+  await rowOf(page, "Junior site engineer").getByRole("button", { name: "Make live again" }).click();
+  await expect(statusSaying(page, LIVE_AGAIN)).toBeVisible();
+  expect(await listingRow(listingId)).toMatchObject({ status: "live" });
+  expect(await tplacementPauseStands(listingId)).toBe(false);
+  expect(await notificationsFor(employer.id, "listing_pause_lifted")).toEqual({ total: 1, unread: 1 });
 });
 
 test("an admin's listing form cannot reach another employer's listing, and only an admin can use it", async ({ page }) => {

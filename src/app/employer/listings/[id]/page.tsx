@@ -42,10 +42,12 @@ function statusMeaning(listing: Listing, today: string, organisationVerified: bo
         : "Nobody can apply while this listing is paused.";
     case "closed":
       // A listing that closed because every place was taken comes back, paused, if a
-      // student gives up a place, unless the employer has closed it for good.
-      return listing.closed_because_full
-        ? "Every place is taken, so nobody else can apply. If a student gives up their place, the listing is paused so that you can fill it again."
-        : "Nobody else can apply. A closed listing cannot be reopened or changed.";
+      // student gives up a place, unless the employer has closed it for good. A pause by
+      // T-Placement outlasts the listing filling up.
+      if (!listing.closed_because_full) return "Nobody else can apply. A closed listing cannot be reopened or changed.";
+      return listing.heldByTplacement
+        ? "Every place is taken, so nobody else can apply. T-Placement paused this listing, so if a student gives up their place, it stays paused until T-Placement makes it live again."
+        : "Every place is taken, so nobody else can apply. If a student gives up their place, the listing is paused so that you can fill it again.";
   }
 }
 
@@ -84,7 +86,7 @@ export default async function ListingPage({ params, searchParams }: PageProps<"/
               />
             </p>
             <p className="mt-3 text-sm">{statusMeaning(listing, today, organisation.status === "verified")}</p>
-            {listing.pausedByTplacement ? (
+            {listing.heldByTplacement ? (
               <p className="mt-2 text-sm">
                 To ask about it, email{" "}
                 <a href="mailto:contact@tplacement.co.uk" className="font-semibold text-teal-dark underline underline-offset-4">

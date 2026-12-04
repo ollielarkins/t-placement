@@ -43,9 +43,13 @@ export const getListing = cache(async (organisationId: string, id: string) => {
   const { all_applications, new_applications, offered_applications, accepted_applications, tplacement_pause, ...listing } = row;
   return {
     ...listing,
-    // T-Placement paused it, and only T-Placement can make it live again. The pause is
-    // recorded only while the listing is paused.
+    // T-Placement paused it, and only T-Placement can make it live again.
     pausedByTplacement: listing.status === "paused" && tplacement_pause !== null,
+    // T-Placement's pause stands: the listing is paused by T-Placement, or it was and has
+    // since closed because every place was taken. If a place comes free it reopens paused,
+    // and still only T-Placement can make it live again. The pause goes when T-Placement
+    // makes the listing live or it is closed for good.
+    heldByTplacement: tplacement_pause !== null,
     applications: {
       total: countOf(all_applications),
       fresh: countOf(new_applications),

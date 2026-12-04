@@ -176,8 +176,8 @@ const CASES: Case[] = [
     kind: "listing_reopened",
     payload: { listing_id: LISTING },
     viewer: EMPLOYER,
-    named: "A place has come free on your listing “Junior CAD technician”. It is paused until you make it live again.",
-    plain: "A place has come free on one of your listings. It is paused until you make it live again.",
+    named: "A place has come free on your listing “Junior CAD technician”. It is paused.",
+    plain: "A place has come free on one of your listings. It is paused.",
     link: LISTING_PAGE,
   },
   {
