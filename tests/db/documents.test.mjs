@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import {
-  BUCKET, as, asOwner, open, sleep, rows, count, ownerRows, rpc, daysFromToday, todayIso,
+  BUCKET, asOwner, open, sleep, rows, count, ownerRows, rpc, daysFromToday, todayIso,
   createUser, makeAdmin, makeCollege, makeStudent, makeEmployer,
   newPath, upload, visibleFiles, removeFile, addDocument, uploadDocument,
 } from './helpers.mjs';
