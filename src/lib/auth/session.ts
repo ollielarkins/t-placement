@@ -26,6 +26,8 @@ export type Organisation = {
   type: Database["public"]["Enums"]["organisation_type"];
   status: VerificationStatus;
   status_note: string | null;
+  // When T-Placement last verified it, or null if it never has.
+  verified_at: string | null;
 };
 
 // One Supabase client per page render. (`cache` only shares within a single render; a
@@ -66,7 +68,7 @@ export const getMembership = cache(async (): Promise<{ role: MembershipRole; org
   const rows = rowsOf(
     await supabase
       .from("memberships")
-      .select("role, organisation:organisations(id, name, type, status, status_notes:organisation_status_notes(note))")
+      .select("role, organisation:organisations(id, name, type, status, verified_at, status_notes:organisation_status_notes(note))")
       .eq("user_id", user.id)
       .order("created_at")
       .limit(1),

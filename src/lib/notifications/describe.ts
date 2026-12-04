@@ -214,6 +214,13 @@ export function describe(kind: string, payload: unknown, viewer: Viewer, known: 
       return toListing(
         listing ? `T-Placement has paused your listing ${named(listing.title)}.` : "T-Placement has paused one of your listings.",
       );
+    case "listing_pause_lifted":
+      // T-Placement makes live again a listing it had paused. Only T-Placement can.
+      return toListing(
+        listing
+          ? `T-Placement has made your listing ${named(listing.title)} live again.`
+          : "T-Placement has made one of your listings live again.",
+      );
     case "listing_closed":
       return toListing(
         listing ? `T-Placement has closed your listing ${named(listing.title)}.` : "T-Placement has closed one of your listings.",

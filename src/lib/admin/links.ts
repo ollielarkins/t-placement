@@ -19,6 +19,11 @@ export function employerHref(organisationId: string, notice?: string): Route {
   return `/admin/employers/${organisationId}${notice ? `?notice=${notice}` : ""}` as Route;
 }
 
+// The listings on one employer's page, after one of them has been paused or made live.
+export function employerListingsHref(organisationId: string, notice: string): Route {
+  return `/admin/employers/${organisationId}?notice=${notice}#listings` as Route;
+}
+
 export function checkDocumentHref(organisationId: string, documentId: string): Route {
   return `/admin/employers/${organisationId}/documents/${documentId}/check` as Route;
 }

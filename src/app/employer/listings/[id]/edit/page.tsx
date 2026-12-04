@@ -9,6 +9,7 @@ import { requireEmployer } from "@/lib/auth/session";
 import { listingFormValues } from "@/lib/listings/form";
 import { listingLink } from "@/lib/listings/links";
 import { getListing, getRoutes } from "@/lib/listings/queries";
+import { isOnHold } from "@/lib/organisations/hold";
 import { saveListing } from "../../actions";
 
 export const metadata: Metadata = { title: "Change a listing" };
@@ -17,8 +18,9 @@ export default async function EditListingPage({ params }: PageProps<"/employer/l
   const [{ organisation }, { id }] = await Promise.all([requireEmployer(), params]);
   const [listing, routes] = await Promise.all([getListing(organisation.id, id), getRoutes()]);
   if (!listing) notFound();
-  // A closed listing cannot be changed. Its page says so.
-  if (listing.status === "closed") redirect(listingLink(listing.id));
+  // A closed listing cannot be changed, and nor can a published one while the organisation is
+  // on hold (students read it). Its page says so.
+  if (listing.status === "closed" || (listing.status !== "draft" && isOnHold(organisation))) redirect(listingLink(listing.id));
 
   return (
     <>

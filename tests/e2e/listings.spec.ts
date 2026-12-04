@@ -383,12 +383,23 @@ test("a listing closes by itself when its last place is taken, and says so", asy
 test("a live listing is hidden from students while its organisation is not verified, and the page says so", async ({ page }) => {
   const employer = await verifiedEmployer("listing-unverified-live");
   const listingId = await publishListing(employer);
-  // T-Placement puts the organisation back to "waiting to be verified". Unlike a
-  // suspension, that leaves its listings as they are.
+  await signIn(page, employer.email);
+
+  // The form to change it is open when T-Placement puts the organisation back to "waiting to
+  // be verified". Unlike a suspension, that leaves its listings as they are.
+  await page.goto(`/employer/listings/${listingId}/edit`);
+  await page.getByLabel("Title").fill("Changed while not verified");
   await setOrganisationStatus(await sharedAdmin(), employer.organisationId, "pending");
   expect(await listingRow(listingId)).toMatchObject({ status: "live" });
 
-  await signIn(page, employer.email);
+  // Saving it is refused by the database, and its reason is shown.
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(alertSaying(page, "Listings can only be live while your organisation is verified.")).toBeVisible();
+  await expect(page.getByLabel("Title")).toHaveValue("Changed while not verified");
+  expect(await listingRow(listingId)).toMatchObject({ status: "live", title: "Electrical engineering placement" });
+
+  // Its page says that students cannot see it, and that it cannot be changed until the
+  // organisation is verified again.
   await page.goto(`/employer/listings/${listingId}`);
   await expect(page.getByText("This listing is live, but students cannot see it until your organisation is verified.")).toBeVisible();
   await expect(page.getByText("Students can see this listing and apply.")).toHaveCount(0);
@@ -396,15 +407,10 @@ test("a live listing is hidden from students while its organisation is not verif
     "href",
     "/employer/organisation/verification",
   );
-
-  // Saving it while it is live is refused by the database, and its reason is shown.
-  await page.getByRole("link", { name: "Change listing" }).click();
-  await expect(page.getByRole("heading", { name: "Change this listing" })).toBeVisible();
-  await page.getByLabel("Title").fill("Changed while not verified");
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(alertSaying(page, "Listings can only be live while your organisation is verified.")).toBeVisible();
-  await expect(page.getByLabel("Title")).toHaveValue("Changed while not verified");
-  expect(await listingRow(listingId)).toMatchObject({ status: "live", title: "Electrical engineering placement" });
+  await expect(
+    page.getByText("Your listings cannot be changed while your organisation is not verified. Contact T-Placement."),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Change listing" })).toHaveCount(0);
 });
 
 test("the number of places cannot drop below the students who have accepted one", async ({ page }) => {

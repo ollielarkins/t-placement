@@ -13,7 +13,17 @@ import {
   todayInUk,
   uniqueName,
 } from "./support/trust";
-import { addConcern, addDocument, concernRow, createPlatformAdmin, daysFromToday, setSafeguardingLead } from "./support/world";
+import { listingRow } from "./support/pipeline";
+import {
+  addConcern,
+  addDocument,
+  concernRow,
+  createPlatformAdmin,
+  createVerifiedEmployer,
+  daysFromToday,
+  publishListing,
+  setSafeguardingLead,
+} from "./support/world";
 
 // T-Placement's own pages with JavaScript switched off (see playwright.config.ts): checking
 // documents and deciding about an employer have to work as plain web forms.
@@ -148,4 +158,25 @@ test("picking up and closing a concern with no JavaScript", async ({ page }) => 
   await concern.getByRole("button", { name: "Close" }).click();
   await expect(statusSaying(page, "The concern has been closed.")).toBeVisible();
   expect((await concernRow(concernId)).status).toBe("closed");
+});
+
+test("pausing an employer's listing and making it live again with no JavaScript", async ({ page }) => {
+  const tpAdmin = await createPlatformAdmin("nojs-pauser");
+  const employer = await createVerifiedEmployer("nojs-paused", uniqueName("Paused Listing"), tpAdmin);
+  const listingId = await publishListing(employer, { title: "Junior CAD technician" });
+
+  await signIn(page, tpAdmin.email);
+  await page.goto(`/admin/employers/${employer.organisationId}`);
+  const row = cardTitled(page, "Listings").getByRole("row").filter({ hasText: "Junior CAD technician" });
+  await row.getByRole("button", { name: "Pause listing" }).click();
+  await expect(page).toHaveURL(`/admin/employers/${employer.organisationId}?notice=listing-paused#listings`);
+  await expect(statusSaying(page, "The listing is paused. Only T-Placement can make it live again.")).toBeVisible();
+  await expect(row.getByText("Paused by T-Placement", { exact: true })).toBeVisible();
+  expect(await listingRow(listingId)).toMatchObject({ status: "paused" });
+
+  await row.getByRole("button", { name: "Make live again" }).click();
+  await expect(page).toHaveURL(`/admin/employers/${employer.organisationId}?notice=listing-live#listings`);
+  await expect(statusSaying(page, "The listing is live again.")).toBeVisible();
+  await expect(row.getByText("Live", { exact: true })).toBeVisible();
+  expect(await listingRow(listingId)).toMatchObject({ status: "live" });
 });

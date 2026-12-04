@@ -29,7 +29,7 @@ export const getListing = cache(async (organisationId: string, id: string) => {
     await supabase
       .from("listings")
       .select(
-        "id, title, description, route_id, subjects, remote_mode, address_line1, town, postcode, region, places, hours_total, start_date, end_date, pattern, closing_date, status, closed_because_full, published_at, created_at, updated_at, route:routes(name), all_applications:applications(count), new_applications:applications(count), offered_applications:applications(count), accepted_applications:applications(count)",
+        "id, title, description, route_id, subjects, remote_mode, address_line1, town, postcode, region, places, hours_total, start_date, end_date, pattern, closing_date, status, closed_because_full, published_at, created_at, updated_at, route:routes(name), tplacement_pause:listing_pauses(paused_at), all_applications:applications(count), new_applications:applications(count), offered_applications:applications(count), accepted_applications:applications(count)",
       )
       .eq("id", id)
       .eq("employer_id", organisationId)
@@ -40,9 +40,12 @@ export const getListing = cache(async (organisationId: string, id: string) => {
     "Reading a listing",
   );
   if (!row) return null;
-  const { all_applications, new_applications, offered_applications, accepted_applications, ...listing } = row;
+  const { all_applications, new_applications, offered_applications, accepted_applications, tplacement_pause, ...listing } = row;
   return {
     ...listing,
+    // T-Placement paused it, and only T-Placement can make it live again. The pause is
+    // recorded only while the listing is paused.
+    pausedByTplacement: listing.status === "paused" && tplacement_pause !== null,
     applications: {
       total: countOf(all_applications),
       fresh: countOf(new_applications),
@@ -80,7 +83,7 @@ export async function listListings(organisationId: string, options: { status?: L
   let query = supabase
     .from("listings")
     .select(
-      "id, title, status, places, start_date, end_date, closing_date, all_applications:applications(count), new_applications:applications(count)",
+      "id, title, status, places, start_date, end_date, closing_date, tplacement_pause:listing_pauses(paused_at), all_applications:applications(count), new_applications:applications(count)",
     )
     .eq("employer_id", organisationId)
     .eq("new_applications.status", "applied");
@@ -89,8 +92,9 @@ export async function listListings(organisationId: string, options: { status?: L
     await query.order("created_at", { ascending: false }).order("id").range(options.from, options.to),
     "Reading listings",
   );
-  return rows.map(({ all_applications, new_applications, ...listing }) => ({
+  return rows.map(({ all_applications, new_applications, tplacement_pause, ...listing }) => ({
     ...listing,
+    pausedByTplacement: listing.status === "paused" && tplacement_pause !== null,
     applications: { total: countOf(all_applications), fresh: countOf(new_applications) },
   }));
 }

@@ -1,19 +1,27 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { FlashNotice } from "@/components/flash";
+import { ActionButton } from "@/components/pipeline/action-button";
 import { DocumentTable } from "@/components/trust/documents";
 import { Card, CardTitle, Details, PageHeader, StatusBadge, Table, Td, TextLink } from "@/components/ui/display";
 import { checkDocumentHref, queueHref } from "@/lib/admin/links";
 import { ADMIN_NOTICES } from "@/lib/admin/notices";
 import { stillNeeded, whatIsProvided } from "@/lib/admin/provided";
-import { getEmployer, listMembers } from "@/lib/admin/queries";
+import { EMPLOYER_LISTINGS_SHOWN, getEmployer, listEmployerListings, listMembers, type EmployerListing } from "@/lib/admin/queries";
 import { versionsOf } from "@/lib/admin/verify";
 import { requireAdmin } from "@/lib/auth/session";
 import { londonDate } from "@/lib/documents/checklist";
 import { isUuid } from "@/lib/documents/files";
 import { listDocuments } from "@/lib/documents/queries";
 import { formatDate, REGIONS, SIZE_BAND_LABELS, todayInLondon } from "@/lib/format";
-import { MEMBERSHIP_ROLES, PROVIDED_STATUS, VERIFICATION_STATUS_BADGE } from "@/lib/labels";
+import {
+  LISTING_STATUS,
+  LISTING_STATUS_PAUSED_BY_TPLACEMENT,
+  MEMBERSHIP_ROLES,
+  PROVIDED_STATUS,
+  VERIFICATION_STATUS_BADGE,
+} from "@/lib/labels";
+import { makeListingLiveAction, pauseListingAction } from "./actions";
 import { Decision } from "./decision";
 
 export const metadata: Metadata = { title: "Check an employer" };
@@ -27,7 +35,11 @@ export default async function AdminEmployerPage({ params, searchParams }: PagePr
   if (!isUuid(id)) notFound();
   const organisation = await getEmployer(id);
   if (!organisation) notFound();
-  const [documents, members] = await Promise.all([listDocuments(organisation.id), listMembers(organisation.id)]);
+  const [documents, members, listings] = await Promise.all([
+    listDocuments(organisation.id),
+    listMembers(organisation.id),
+    listEmployerListings(organisation.id),
+  ]);
 
   const today = todayInLondon();
   const employer = organisation.employer;
@@ -166,6 +178,47 @@ export default async function AdminEmployerPage({ params, searchParams }: PagePr
           </div>
         </Card>
 
+        <div id="listings" className="scroll-mt-6">
+          <Card>
+            <CardTitle>Listings</CardTitle>
+            <p className="mt-2 text-sm text-muted">
+              Live and paused listings, the most recently published first. A listing you pause here stays paused until
+              T-Placement makes it live again: the employer cannot. Everyone in the organisation is told each time.
+            </p>
+            <div className="mt-4">
+              {listings.total === 0 ? (
+                <p className="text-sm">This employer has no live or paused listings.</p>
+              ) : (
+                <>
+                  <Table caption="This employer's live and paused listings" head={["Listing", "Status", "Published", "Action"]}>
+                    {listings.listings.map((listing) => (
+                      <tr key={listing.id}>
+                        <Td className="min-w-52 wrap-anywhere">{listing.title}</Td>
+                        <Td>
+                          <StatusBadge
+                            status={listing.status}
+                            labels={listing.pausedByTplacement ? LISTING_STATUS_PAUSED_BY_TPLACEMENT : LISTING_STATUS}
+                          />
+                        </Td>
+                        <Td>{listing.published_at ? formatDate(londonDate(listing.published_at)) : null}</Td>
+                        <Td>
+                          <ListingAction organisationId={organisation.id} listing={listing} />
+                        </Td>
+                      </tr>
+                    ))}
+                  </Table>
+                  {listings.total > listings.listings.length ? (
+                    <p className="mt-3 text-sm text-muted">
+                      Showing the {EMPLOYER_LISTINGS_SHOWN} most recently published of {listings.total} live and paused
+                      listings.
+                    </p>
+                  ) : null}
+                </>
+              )}
+            </div>
+          </Card>
+        </div>
+
         <Card>
           <CardTitle>Decision</CardTitle>
           <div className="mt-4">
@@ -179,6 +232,26 @@ export default async function AdminEmployerPage({ params, searchParams }: PagePr
         </Card>
       </div>
     </>
+  );
+}
+
+// What an admin can do with one listing: pause a live one, hold one the employer paused (so
+// that only T-Placement can make it live), or make live again one T-Placement paused.
+function ListingAction({ organisationId, listing }: { organisationId: string; listing: EmployerListing }) {
+  const fields = { organisation_id: organisationId, listing_id: listing.id };
+  const which = <span className="sr-only"> ({listing.title})</span>;
+  if (listing.pausedByTplacement) {
+    return (
+      <ActionButton action={makeListingLiveAction} fields={fields} variant="secondary">
+        Make live again{which}
+      </ActionButton>
+    );
+  }
+  return (
+    <ActionButton action={pauseListingAction} fields={fields} variant="secondary">
+      {listing.status === "live" ? "Pause listing" : "Hold it paused"}
+      {which}
+    </ActionButton>
   );
 }
 

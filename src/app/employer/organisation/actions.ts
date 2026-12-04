@@ -6,6 +6,7 @@ import { requireEmployer } from "@/lib/auth/session";
 import { userMessage } from "@/lib/errors";
 import { formError, parseForm, type FormState } from "@/lib/forms";
 import { organisationSchema } from "@/lib/organisation-form";
+import { isOnHold, ON_HOLD_DETAILS } from "@/lib/organisations/hold";
 import { lookupPostcode } from "@/lib/postcodes";
 import { createClient } from "@/lib/supabase/server";
 
@@ -17,6 +18,8 @@ const ADMINS_ONLY = "Only your organisation's admins can change these details.";
 export async function saveOrganisation(_state: FormState, formData: FormData): Promise<FormState> {
   const { organisation, isOrganisationAdmin } = await requireEmployer();
   if (!isOrganisationAdmin) return formError(ADMINS_ONLY, formData);
+  // The database refuses this too, in the same words.
+  if (isOnHold(organisation)) return formError(ON_HOLD_DETAILS, formData);
 
   // Once we have verified an organisation, its name and registration numbers are fixed.
   // The form does not show them then, and whatever is sent for them is ignored.

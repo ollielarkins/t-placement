@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { canDecide, DECISION_STATUS, STATUS_CHANGED, statusFrom, type Decision } from "@/lib/admin/decisions";
 import { insuranceCheckSchema, reasonSchema, verifyConfirmSchema } from "@/lib/admin/forms";
-import { employerHref } from "@/lib/admin/links";
+import { employerHref, employerListingsHref } from "@/lib/admin/links";
 import { seenVersionsFrom, verifyEmployer } from "@/lib/admin/verify";
 import { requireAdmin } from "@/lib/auth/session";
 import { isUuid } from "@/lib/documents/files";
@@ -14,7 +14,7 @@ import { formError, parseForm, type FormState } from "@/lib/forms";
 import { createClient, type ServerClient } from "@/lib/supabase/server";
 
 // What T-Placement's admins do to an employer: check its documents, then verify, reject or
-// suspend it.
+// suspend it, and pause one of its listings or make it live again.
 //
 // Every action checks for itself that the person is an admin (anyone else gets the "you do
 // not have access" page), and the database's own functions check again. Nothing here trusts
@@ -133,4 +133,49 @@ export async function checkDocumentAction(_state: FormState, formData: FormData)
   if (error) return formError(userMessage(error), formData);
 
   changedGoTo(employerHref(found.data.organisation_id, "document-checked"));
+}
+
+// T-Placement pauses one of an employer's listings, or holds one the employer had paused.
+// Either way only T-Placement can make it live again, and the employer's people are told.
+export async function pauseListingAction(_state: FormState, formData: FormData): Promise<FormState> {
+  return changeListing("paused", formData);
+}
+
+// T-Placement makes live again a listing it paused. The database checks that the listing
+// could go live (the employer verified, its insurance checked and in date, the listing
+// complete) and tells the employer's people.
+export async function makeListingLiveAction(_state: FormState, formData: FormData): Promise<FormState> {
+  return changeListing("live", formData);
+}
+
+async function changeListing(status: "paused" | "live", formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  const organisationId = formData.get("organisation_id");
+  const listingId = formData.get("listing_id");
+  if (!isUuid(organisationId) || !isUuid(listingId)) return formError(OUT_OF_DATE);
+
+  const supabase = await createClient();
+  // The listing must be this employer's, so that the page the admin returns to is the one
+  // the listing is on. A form that mixes two employers is refused.
+  const found = await supabase
+    .from("listings")
+    .select("status, tplacement_pause:listing_pauses(paused_at)")
+    .eq("id", listingId)
+    .eq("employer_id", organisationId)
+    .maybeSingle();
+  if (found.error) return formError(userMessage(found.error));
+  if (!found.data) return formError("Listing not found.");
+
+  const notice = status === "paused" ? "listing-paused" : "listing-live";
+  // Already as asked, by another admin or an earlier press of the button: nothing changes,
+  // and that is not an error.
+  const pausedByTplacement = found.data.status === "paused" && found.data.tplacement_pause !== null;
+  if (status === "paused" ? pausedByTplacement : found.data.status === "live") {
+    changedGoTo(employerListingsHref(organisationId, notice));
+  }
+
+  const { error } = await supabase.rpc("set_listing_status", { p_listing_id: listingId, p_status: status });
+  if (error) return formError(userMessage(error));
+
+  changedGoTo(employerListingsHref(organisationId, notice));
 }

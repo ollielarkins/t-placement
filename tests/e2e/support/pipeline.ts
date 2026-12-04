@@ -57,6 +57,13 @@ async function readRow(table: string, id: string): Promise<Row | null> {
 }
 
 export const listingRow = (id: string) => readRow("listings", id);
+
+// Whether T-Placement has paused a listing, so that only T-Placement can make it live again.
+export async function pausedByTplacement(listingId: string): Promise<boolean> {
+  const { data, error } = await adminClient().from("listing_pauses").select("listing_id").eq("listing_id", listingId);
+  if (error) throw new Error(`Could not read T-Placement's pauses: ${error.message}`);
+  return data.length === 1;
+}
 export const applicationRow = (id: string) => readRow("applications", id);
 export const placementRow = (id: string) => readRow("placements", id);
 export const hoursRow = (id: string) => readRow("hours_logs", id);

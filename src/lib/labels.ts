@@ -15,6 +15,12 @@ export const LISTING_STATUS: Labels<Enums["listing_status"]> = {
   closed: { label: "Closed", tone: "neutral" },
 };
 
+// The same, for a listing T-Placement has paused: only T-Placement can make it live again.
+export const LISTING_STATUS_PAUSED_BY_TPLACEMENT: Labels<Enums["listing_status"]> = {
+  ...LISTING_STATUS,
+  paused: { label: "Paused by T-Placement", tone: "warning" },
+};
+
 // The tabs on the list of listings: the same words, with "Drafts" for more than one.
 export const LISTING_TABS: Record<Enums["listing_status"], string> = {
   draft: "Drafts",

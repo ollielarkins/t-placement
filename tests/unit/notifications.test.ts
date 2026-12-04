@@ -157,6 +157,14 @@ const CASES: Case[] = [
     link: LISTING_PAGE,
   },
   {
+    kind: "listing_pause_lifted",
+    payload: { listing_id: LISTING },
+    viewer: EMPLOYER,
+    named: "T-Placement has made your listing “Junior CAD technician” live again.",
+    plain: "T-Placement has made one of your listings live again.",
+    link: LISTING_PAGE,
+  },
+  {
     kind: "listing_closed",
     payload: { listing_id: LISTING },
     viewer: EMPLOYER,
@@ -697,7 +705,9 @@ function kindsInTheMigrations(): { whole: Set<string>; beginnings: Set<string> }
   for (const [, statement = ""] of sql.matchAll(makers)) {
     // The kind comes before the payload, and before the list of people in a trigger's insert.
     const upTo = [statement.indexOf("jsonb_build_object"), statement.search(/\bfrom\b/)].filter((at) => at >= 0);
-    const kindPart = upTo.length > 0 ? statement.slice(0, Math.min(...upTo)) : statement;
+    const kindPart = (upTo.length > 0 ? statement.slice(0, Math.min(...upTo)) : statement)
+      // A value compared with, as in "case when p_status = 'live' then ...", is not a kind.
+      .replace(/=\s*'[a-z_]+'/g, "");
     for (const [, literal = ""] of kindPart.matchAll(/'([a-z_]+)'/g)) {
       (literal.endsWith("_") ? beginnings : whole).add(literal);
     }

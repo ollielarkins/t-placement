@@ -6,7 +6,7 @@ import { EmptyState, FilterTabs, PageHeader, StatusBadge, Table, Td, TextLink } 
 import { applicationsLink } from "@/lib/applications/links";
 import { requireEmployer } from "@/lib/auth/session";
 import { formatDate } from "@/lib/format";
-import { LISTING_STATUS, LISTING_TABS } from "@/lib/labels";
+import { LISTING_STATUS, LISTING_STATUS_PAUSED_BY_TPLACEMENT, LISTING_TABS } from "@/lib/labels";
 import { LISTING_STATUSES, listingStatusFilter } from "@/lib/listings/filters";
 import { listingLink, listingsLink } from "@/lib/listings/links";
 import { LISTING_NOTICES } from "@/lib/listings/notices";
@@ -71,7 +71,10 @@ export default async function ListingsPage({ searchParams }: PageProps<"/employe
                     <TextLink href={listingLink(listing.id)}>{listing.title}</TextLink>
                   </Td>
                   <Td>
-                    <StatusBadge status={listing.status} labels={LISTING_STATUS} />
+                    <StatusBadge
+                      status={listing.status}
+                      labels={listing.pausedByTplacement ? LISTING_STATUS_PAUSED_BY_TPLACEMENT : LISTING_STATUS}
+                    />
                   </Td>
                   <Td>{listing.places}</Td>
                   <Td>{dateRange(listing.start_date, listing.end_date) || <span className="text-muted">Not set</span>}</Td>
