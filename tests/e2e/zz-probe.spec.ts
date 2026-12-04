@@ -1,126 +1,147 @@
-import dns from "node:dns/promises";
-import net from "node:net";
 import { test } from "@playwright/test";
 
-// Temporary. On the CI machine the sign-in page's background requests (the ones Next.js
-// makes for the links on the page) are reported as failed, and on other machines they are
-// not. This prints what happens to them, so the reason is known before anything is changed.
+// Temporary. On the CI machine the browser reports the sign-in page's background requests
+// (the ones Next.js makes for the links on the page) as cancelled, a few milliseconds after
+// a good answer has arrived. This prints what the page's own script does with each answer,
+// to see whether the script cancels them or the browser only reports it that way.
 // It checks nothing and is removed as soon as the reason is known.
 
-function canConnect(host: string, port: number): Promise<string> {
-  return new Promise((resolve) => {
-    const socket = net.connect({ host, port });
-    socket.setTimeout(2000);
-    socket.once("connect", () => {
-      socket.destroy();
-      resolve("connects");
-    });
-    socket.once("timeout", () => {
-      socket.destroy();
-      resolve("times out");
-    });
-    socket.once("error", (error) => resolve(`fails: ${error.message}`));
-  });
-}
-
-test("probe: the sign-in page's background requests", async ({ page, request, baseURL }) => {
+test("probe: the sign-in page's background requests", async ({ page, baseURL }) => {
   const origin = baseURL ?? "";
-  const port = Number(new URL(origin).port);
   const lines: string[] = [];
   const started = Date.now();
   const at = () => `${String(Date.now() - started).padStart(5)}ms`;
   const short = (url: string) => url.replace(origin, "");
-  const background = (url: string) => url.includes("_rsc=") || url.includes("probe=");
 
   try {
-    lines.push(`localhost resolves to ${JSON.stringify(await dns.lookup("localhost", { all: true }))}`);
-    lines.push(`127.0.0.1:${port} ${await canConnect("127.0.0.1", port)}`);
-    lines.push(`[::1]:${port} ${await canConnect("::1", port)}`);
-
-    // What the browser itself says about each request that does not finish.
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Network.enable");
     const urls = new Map<string, string>();
-    cdp.on("Network.requestWillBeSent", (event) => urls.set(event.requestId, event.request.url));
-    cdp.on("Network.loadingFailed", (event) => {
+    const background = (requestId: string) => (urls.get(requestId) ?? "").includes("_rsc=");
+    cdp.on("Network.requestWillBeSent", (event) => {
+      urls.set(event.requestId, event.request.url);
+      if (background(event.requestId)) lines.push(`${at()} BROWSER sent      ${short(event.request.url)}`);
+    });
+    cdp.on("Network.responseReceived", (event) => {
+      if (!background(event.requestId)) return;
+      const r = event.response;
       lines.push(
-        `${at()} CDP-FAILED ${short(urls.get(event.requestId) ?? "?")} error=${event.errorText} canceled=${event.canceled} blocked=${event.blockedReason} cors=${event.corsErrorStatus?.corsError}`,
+        `${at()} BROWSER headers   ${short(r.url)} ${r.status} ${r.protocol} remote=${r.remoteIPAddress}:${r.remotePort} reused=${r.connectionReused} conn=${r.connectionId}`,
       );
+    });
+    cdp.on("Network.dataReceived", (event) => {
+      if (background(event.requestId)) {
+        lines.push(`${at()} BROWSER data      ${short(urls.get(event.requestId) ?? "")} decoded=${event.dataLength} encoded=${event.encodedDataLength}`);
+      }
+    });
+    cdp.on("Network.loadingFinished", (event) => {
+      if (background(event.requestId)) {
+        lines.push(`${at()} BROWSER finished  ${short(urls.get(event.requestId) ?? "")} encoded=${event.encodedDataLength}`);
+      }
+    });
+    cdp.on("Network.loadingFailed", (event) => {
+      lines.push(`${at()} BROWSER failed    ${short(urls.get(event.requestId) ?? "?")} ${event.errorText} canceled=${event.canceled}`);
     });
 
+    // Inside the page: every background fetch, each read of its answer, and anything that
+    // cancels it, with where in the script the cancel came from.
     await page.addInitScript(() => {
-      for (const name of ["online", "offline", "pagehide", "pageshow", "beforeunload", "visibilitychange"]) {
-        window.addEventListener(name, () => console.info(`PROBE-EVENT ${name} ${document.visibilityState}`));
-      }
+      const zero = performance.now();
+      const say = (text: string) => console.info(`PROBE-JS ${String(Math.round(performance.now() - zero)).padStart(5)}ms ${text}`);
+      const where = () =>
+        (new Error().stack ?? "")
+          .split("\n")
+          .slice(2, 8)
+          .map((line) => line.trim().replace(location.origin, ""))
+          .join(" < ");
+      const realFetch = window.fetch;
+      let count = 0;
+      window.fetch = async function (input: RequestInfo | URL, init?: RequestInit) {
+        const url = String(input instanceof Request ? input.url : input);
+        if (!url.includes("_rsc=")) return realFetch.call(window, input, init);
+        count += 1;
+        const name = `#${count} ${url.replace(location.origin, "")}`;
+        say(`fetch       ${name} signal=${Boolean(init?.signal)}`);
+        let response: Response;
+        try {
+          response = await realFetch.call(window, input, init);
+        } catch (error) {
+          say(`fetch threw ${name} ${String(error)}`);
+          throw error;
+        }
+        say(`headers     ${name} ${response.status}`);
+        const body = response.body;
+        if (body) {
+          const getReader = body.getReader.bind(body) as () => ReadableStreamDefaultReader<Uint8Array>;
+          (body as unknown as { getReader: unknown }).getReader = function () {
+            const reader = getReader();
+            const read = reader.read.bind(reader);
+            reader.read = async function () {
+              try {
+                const result = await read();
+                say(result.done ? `read: done  ${name}` : `read: chunk ${name} ${result.value?.byteLength} bytes`);
+                return result;
+              } catch (error) {
+                say(`read threw  ${name} ${String(error)}`);
+                throw error;
+              }
+            };
+            const cancel = reader.cancel.bind(reader);
+            reader.cancel = function (reason?: unknown) {
+              say(`reader.cancel ${name} from ${where()}`);
+              return cancel(reason);
+            };
+            return reader;
+          };
+          const cancelBody = body.cancel.bind(body);
+          body.cancel = function (reason?: unknown) {
+            say(`body.cancel ${name} from ${where()}`);
+            return cancelBody(reason);
+          };
+          const tee = body.tee.bind(body);
+          body.tee = function () {
+            say(`body.tee    ${name}`);
+            return tee();
+          };
+        }
+        return response;
+      };
+      const abort = AbortController.prototype.abort;
+      AbortController.prototype.abort = function (reason?: unknown) {
+        say(`AbortController.abort from ${where()}`);
+        return abort.call(this, reason);
+      };
     });
-    page.on("request", (r) => {
-      if (background(r.url())) lines.push(`${at()} REQ    ${short(r.url())} segment=${r.headers()["next-router-segment-prefetch"]}`);
-    });
-    page.on("response", (r) => {
-      if (!background(r.url())) return;
-      const h = r.headers();
-      lines.push(
-        `${at()} RES    ${r.status()} ${short(r.url())} type=${h["content-type"]} length=${h["content-length"]} encoding=${h["content-encoding"]} transfer=${h["transfer-encoding"]} connection=${h["connection"]} location=${h["location"]}`,
-      );
-    });
-    page.on("requestfinished", (r) => {
-      if (background(r.url())) lines.push(`${at()} DONE   ${short(r.url())}`);
-    });
-    page.on("requestfailed", (r) => lines.push(`${at()} FAILED ${short(r.url())} ${r.failure()?.errorText} (${r.resourceType()})`));
-    page.on("framenavigated", (f) => lines.push(`${at()} NAV    ${short(f.url())} main=${f === page.mainFrame()}`));
-    page.on("console", (m) => {
-      if (m.type() === "error" || m.type() === "warning" || m.text().startsWith("PROBE-EVENT")) {
-        lines.push(`${at()} CONSOLE ${m.type()} ${m.text().slice(0, 300)}`);
-      }
+    page.on("console", (message) => {
+      if (message.text().startsWith("PROBE-JS")) lines.push(`${at()} ${message.text()}`);
+      else if (message.type() === "error") lines.push(`${at()} CONSOLE error ${message.text().slice(0, 300)}`);
     });
     page.on("pageerror", (error) => lines.push(`${at()} PAGEERROR ${String(error).slice(0, 300)}`));
 
-    // 1. Just watch the page, as the failing test does, but for longer.
     await page.goto("/sign-in");
     lines.push(`${at()} goto returned`);
     await page.evaluate(() => document.fonts.ready);
-    lines.push(`${at()} fonts ready`);
-    await page.waitForTimeout(3000);
-    lines.push(`${at()} watched for 3s. online=${await page.evaluate(() => navigator.onLine)} visibility=${await page.evaluate(() => document.visibilityState)}`);
+    await page.waitForTimeout(2500);
 
-    // 2. The same kind of request made by hand from the page: once reading the answer,
-    //    once leaving it unread.
-    const byHand = await page.evaluate(async () => {
-      const out: string[] = [];
-      const headers = { rsc: "1", "next-router-prefetch": "1" };
-      for (const [label, read] of [["read", true], ["unread", false]] as const) {
-        const began = performance.now();
-        try {
-          const response = await fetch(`/sign-up?probe=${label}`, { headers, priority: "low" });
-          const size = read ? (await response.text()).length : -1;
-          out.push(
-            `by hand (${label}): ${response.status} type=${response.headers.get("content-type")} redirected=${response.redirected} size=${size} in ${Math.round(performance.now() - began)}ms`,
-          );
-        } catch (error) {
-          out.push(`by hand (${label}): threw ${String(error)} after ${Math.round(performance.now() - began)}ms`);
-        }
-      }
-      try {
-        const response = await fetch("/sign-up?probe=html");
-        out.push(`by hand (html): ${response.status} type=${response.headers.get("content-type")} size=${(await response.text()).length}`);
-      } catch (error) {
-        out.push(`by hand (html): threw ${String(error)}`);
-      }
-      return out;
-    });
-    lines.push(...byHand.map((line) => `${at()} ${line}`));
-    await page.waitForTimeout(1500);
-    lines.push(`${at()} waited 1.5s after the requests by hand`);
-
-    // 3. The same request from outside the browser.
-    const outside = await request.get("/sign-up?probe=outside", {
-      headers: { rsc: "1", "next-router-prefetch": "1" },
-      maxRedirects: 0,
-    });
-    const body = await outside.body().catch((error: unknown) => `body failed: ${String(error)}`);
-    lines.push(
-      `outside the browser: ${outside.status()} headers=${JSON.stringify(outside.headers())} size=${typeof body === "string" ? body : body.length}`,
+    // What the browser's own timing records say about each of them afterwards.
+    const timings = await page.evaluate(() =>
+      (performance.getEntriesByType("resource") as PerformanceResourceTiming[])
+        .filter((entry) => entry.name.includes("_rsc="))
+        .map(
+          (entry) =>
+            `${entry.name.replace(location.origin, "")} start=${Math.round(entry.startTime)} headers=${Math.round(entry.responseStart)} end=${Math.round(entry.responseEnd)} status=${entry.responseStatus} transfer=${entry.transferSize} encoded=${entry.encodedBodySize} decoded=${entry.decodedBodySize}`,
+        ),
     );
+    lines.push(...timings.map((line) => `TIMING ${line}`));
+
+    // Does a background answer that was reported as cancelled still get used? Following a
+    // link should then need no new request for the page behind it, or only one.
+    const before = lines.length;
+    await page.getByRole("link", { name: "I have forgotten my password" }).click();
+    await page.waitForURL("**/forgot-password");
+    await page.waitForTimeout(500);
+    lines.splice(before, 0, `${at()} --- clicked the forgotten password link ---`);
+    lines.push(`${at()} now at ${short(page.url())}`);
   } finally {
     console.log(lines.map((line) => `PROBE ${line}`).join("\n"));
   }
