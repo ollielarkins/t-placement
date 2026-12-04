@@ -74,3 +74,25 @@ export async function getInvitation(organisationId: string, invitationId: string
     "Reading an invitation",
   );
 }
+
+// What an invitation link offers, read as the signed-in person who holds it, and whether
+// it was sent to the address they sign in with. Null when the token is unknown, used,
+// cancelled, replaced by a newer invitation or has run out: the database does not say
+// which, and neither do we. It never returns the address the invitation was sent to.
+export async function previewInvitation(token: string) {
+  const supabase = await getClient();
+  const rows = rowsOf(await supabase.rpc("invitation_preview", { p_token: token }), "Reading an invitation");
+  return rows[0] ?? null;
+}
+
+// How many invitations "get started" lists. Nobody should have more than one or two, but
+// anyone can invite any address, so the list is capped.
+export const MY_INVITATIONS_LIMIT = 10;
+
+// The invitations waiting for the address the person signs in with, newest first. Only
+// ones that can still be used are returned. `more` says the list was cut short.
+export async function listMyInvitations() {
+  const supabase = await getClient();
+  const rows = rowsOf(await supabase.rpc("my_invitations").limit(MY_INVITATIONS_LIMIT + 1), "Reading your invitations");
+  return { invitations: rows.slice(0, MY_INVITATIONS_LIMIT), more: rows.length > MY_INVITATIONS_LIMIT };
+}
