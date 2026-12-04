@@ -235,10 +235,38 @@ export async function makeVerifiable(employerAdmin, org, admin) {
   return { insurance, risk };
 }
 
-export const setOrganisationStatus = (admin, org, status, note) =>
-  rpc(admin, 'admin_set_organisation_status', {
+// The versions of an employer's details as a page read by this person shows them: when the
+// organisation's row and the employer's row last changed. Kept as text, because a JavaScript
+// date drops the microseconds.
+export async function employerVersions(reader, org) {
+  const [seen] = await rows(reader,
+    `select o.updated_at::text as organisation, e.updated_at::text as employer
+     from public.organisations o left join public.employers e on e.organisation_id = o.id
+     where o.id = $1`, [org]);
+  return seen ?? { organisation: null, employer: null };
+}
+
+// The call that verifies an employer with the versions given, for rpc-style use and overlap().
+export const verifyCall = (org, versions) => call('admin_verify_employer', {
+  p_organisation_id: org, p_organisation_version: versions.organisation, p_employer_version: versions.employer,
+});
+
+// Changes an organisation's status as a T-Placement admin would. An employer is verified
+// from its page: with the versions of the details the admin has just read.
+export async function setOrganisationStatus(admin, org, status, note) {
+  if (status === 'verified') {
+    const [found] = await ownerRows('select type from public.organisations where id = $1', [org]);
+    if (found?.type === 'employer') {
+      const seen = await employerVersions(admin, org);
+      return rpc(admin, 'admin_verify_employer', {
+        p_organisation_id: org, p_organisation_version: seen.organisation, p_employer_version: seen.employer,
+      });
+    }
+  }
+  return rpc(admin, 'admin_set_organisation_status', {
     p_organisation_id: org, p_status: status, ...(note === undefined ? {} : { p_note: note }),
   });
+}
 
 export async function verifyEmployer(employerAdmin, org, admin) {
   const documents = await makeVerifiable(employerAdmin, org, admin);

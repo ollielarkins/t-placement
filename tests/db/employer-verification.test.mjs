@@ -8,6 +8,7 @@ import {
   as, asOwner, rows, count, ownerRows, rpc, call, overlap, refused, daysFromToday,
   makeAdmin, makeCollege, makeStudent, makeEmployer, joinOrganisation,
   uploadDocument, setSafeguardingLead, makeVerifiable, setOrganisationStatus, verifyEmployer,
+  employerVersions, verifyCall,
 } from './helpers.mjs';
 
 const id = {};
@@ -213,7 +214,7 @@ test('a number changed at the very moment of verification does not slip through'
   const { user, org } = await makeEmployer('verify-race@example.test', 'Verify Race Ltd');
   await makeVerifiable(user, org, id.admin);
   const second = await overlap(
-    { user: id.admin, ...call('admin_set_organisation_status', { p_organisation_id: org, p_status: 'verified' }) },
+    { user: id.admin, ...verifyCall(org, await employerVersions(id.admin, org)) },
     { user, text: "update public.employers set companies_house_number = '22222222' where organisation_id = $1", params: [org] },
   );
   assert.equal(second.error?.code, 'P0001');
@@ -226,7 +227,7 @@ test('a number changed at the very moment of verification does not slip through'
   const renamed = await makeEmployer('verify-race-3@example.test', 'Verify Race Three Ltd');
   await makeVerifiable(renamed.user, renamed.org, id.admin);
   const rename = await overlap(
-    { user: id.admin, ...call('admin_set_organisation_status', { p_organisation_id: renamed.org, p_status: 'verified' }) },
+    { user: id.admin, ...verifyCall(renamed.org, await employerVersions(id.admin, renamed.org)) },
     { user: renamed.user, text: "update public.organisations set name = 'Somebody Else Ltd' where id = $1", params: [renamed.org] },
   );
   assert.equal(rename.error?.code, 'P0001');
@@ -234,16 +235,19 @@ test('a number changed at the very moment of verification does not slip through'
   const [after] = await ownerRows('select name, status from public.organisations where id = $1', [renamed.org]);
   assert.deepEqual(after, { name: 'Verify Race Three Ltd', status: 'verified' });
 
-  // The other way round: the employer empties its safeguarding lead first, so verification
-  // sees that and refuses.
+  // The other way round: the employer empties its safeguarding lead first. Verification
+  // waits for that change, then finds the details are no longer the ones the admin read.
   const other = await makeEmployer('verify-race-2@example.test', 'Verify Race Two Ltd');
   await makeVerifiable(other.user, other.org, id.admin);
   const verifying = await overlap(
     { user: other.user, text: 'update public.employers set safeguarding_lead_name = null where organisation_id = $1', params: [other.org] },
-    { user: id.admin, ...call('admin_set_organisation_status', { p_organisation_id: other.org, p_status: 'verified' }) },
+    { user: id.admin, ...verifyCall(other.org, await employerVersions(id.admin, other.org)) },
   );
-  assert.match(verifying.error?.message ?? '', /It still needs: a safeguarding lead name and email address\./);
+  assert.equal(verifying.error?.code, 'P0001');
+  assert.equal(verifying.error.message, 'These details changed after you opened this page. Check them again.');
   assert.equal(await statusOf(other.org), 'pending');
+  // Read again, the page shows there is no safeguarding lead, and the database agrees.
+  await cannotVerify(other.org, LEAD);
 });
 
 // ---------------------------------------------------------------------------

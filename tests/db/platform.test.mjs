@@ -5,7 +5,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
-import { makeVerifiable, makeListing, setListingStatus } from './helpers.mjs';
+import { makeVerifiable, makeListing, setListingStatus, setOrganisationStatus } from './helpers.mjs';
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 2 });
 after(() => pool.end());
@@ -165,7 +165,7 @@ test('employers sign up, but cannot publish until verified', async () => {
   await assert.rejects(setListingStatus(id.employerUser, id.listing, 'live'), /verified/);
 
   // Verifying an employer now needs a safeguarding lead and checked documents first.
-  const verify = () => rpc(id.admin, 'admin_set_organisation_status', { p_organisation_id: id.employer, p_status: 'verified' });
+  const verify = () => setOrganisationStatus(id.admin, id.employer, 'verified');
   await assert.rejects(verify(), /cannot be verified yet/);
   await makeVerifiable(id.employerUser, id.employer, id.admin);
   await verify();
