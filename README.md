@@ -86,12 +86,17 @@ Next.js is pinned at exactly 16.4.6. A newer version built without complaint and
 | `20261204101800_one_answer_for_outsiders.sql` | Someone outside an organisation gets the same answer whether or not it exists |
 | `20261204101900_names_given_by_their_owner.sql` | A name is kept only once the person who owns the address gives it |
 | `20261204102000_people_can_be_deleted.sql` | A person's account can be deleted; what they wrote for others stays, without their name |
+| `20261204102100_nothing_new_from_an_organisation_on_hold.sql` | While an organisation is suspended, or an employer it had verified is sent back, nothing students read can change: its details, its published listings, its people's names |
+| `20261204102200_only_tplacement_lifts_its_pause.sql` | A listing T-Placement pauses can be made live again only by T-Placement |
+| `20261204102300_a_suspended_college_approves_nothing.sql` | A placement is approved automatically only while the student's college is verified |
+| `20261204102400_concern_history_for_every_admin.sql` | Every admin reads the history of a concern that names nobody |
+| `20261204102500_concerns_counted_only_by_who_may_read_them.sql` | Concerns and the audit log are read through functions, so nobody can count the rows kept from them |
 
 Migrations are only ever added. One that has been pushed is never edited.
 
 The existing `waitlist` and `partner_applications` tables are not touched.
 
-Reads are normal Supabase queries; row-level security filters what each person sees. Every status change goes through a function, called with `supabase.rpc(...)`:
+Reads are normal Supabase queries; row-level security filters what each person sees. Concerns and the audit log are the exception: nobody reads those tables directly, only through `concerns()` and `audit_entries()` below, which return the rows the caller may read and can be filtered, ordered and paged like a table. Every status change goes through a function, called with `supabase.rpc(...)`:
 
 | Function | Who calls it | What it does |
 | --- | --- | --- |
@@ -108,8 +113,10 @@ Reads are normal Supabase queries; row-level security filters what each person s
 | `admin_verify_employer` | T-Placement admin | Verifies an employer, only if its details are the ones the admin checked |
 | `admin_set_organisation_status` | T-Placement admin | Rejects or suspends an organisation with a reason, taking its listings down; verifies a college or DfE |
 | `admin_set_report_status` | T-Placement admin | Marks a concern as being looked into, closed, or open again |
+| `concerns` | Anyone signed in | The concerns they may read: their own; every one for a T-Placement admin, and those on their students' placements for college staff; never one about themselves |
+| `audit_entries` | T-Placement admin | The audit log, optionally of one record, without the entries of a concern about the caller |
 | `college_settings` | College staff, T-Placement admin | A college's approval mode and email domains |
-| `set_listing_status` | Employer, T-Placement admin | Publishes, pauses, reopens and closes a listing |
+| `set_listing_status` | Employer, T-Placement admin | Publishes, pauses, reopens and closes a listing. A listing T-Placement pauses stays paused until T-Placement makes it live again |
 | `apply_to_listing`, `withdraw_application` | Student | Applies to a live listing; withdraws |
 | `set_application_status` | Employer | Shortlists, offers or turns down (with a reason) |
 | `employer_student_summaries` | Employer | College, route and subject of the students who applied or are placed with them, and nothing else |
@@ -210,6 +217,8 @@ These were assumptions made while building. Change them if the colleges or the s
 - Only a verified organisation can invite people. Anyone can leave an organisation except its only admin.
 - An employer can make offers, start placements, confirm hours and publish listings only while it is verified and has checked insurance that is in date.
 - Changing the organisation's name or Companies House or charity number before it is verified sends its documents back to be checked.
+- While T-Placement has suspended an organisation (or sent an employer it had verified back to be checked), its details, its published listings and its people's names cannot be changed: students and colleges still read them. Drafts, documents, the safeguarding lead, pausing and closing still can.
+- A listing T-Placement pauses stays paused until T-Placement makes it live again. The employer can still close it. Listings paused by a suspension come back to the employer once it is verified again.
 - Nobody can change their own sign-in address.
 - Sign-up asks only for an email address. People give their name once they have proved they own it, so nobody can put a name on someone else's address.
 - A concern is never shown to the person it is about.
@@ -220,5 +229,5 @@ These were assumptions made while building. Change them if the colleges or the s
 - The database limits how many messages (10 a minute, 500 a day), reports (20 in ten minutes, 50 a day) and invitations (5 a day to one address, 200 a day per organisation) one account can send.
 - Hours that have been confirmed cannot be changed.
 - When a self-found placement's employer isn't on T-Placement, the college confirms the hours.
-- Colleges can choose `auto_verified` approval mode, which approves platform placements with verified employers automatically.
+- Colleges can choose `auto_verified` approval mode, which approves platform placements with verified employers automatically, but only while T-Placement has the college verified.
 - Locations are stored as latitude and longitude, not PostGIS. Distance search can be added either way.
