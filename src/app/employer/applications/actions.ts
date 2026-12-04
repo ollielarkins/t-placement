@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { notSuccessfulSchema } from "@/lib/applications/form";
 import { applicationLink } from "@/lib/applications/links";
@@ -47,6 +48,9 @@ async function changeStatus(organisationId: string, formData: FormData, move: Mo
   });
   if (error) return formError(statusChangeMessage(userMessage(error)), formData);
 
+  // The pages the browser has kept show the application, its list and the dashboard's
+  // numbers as they were. They are thrown away, so the back button shows them as they now are.
+  revalidatePath("/", "layout");
   redirect(applicationLink(id, { notice: move.notice(mine.data.status) }));
 }
 

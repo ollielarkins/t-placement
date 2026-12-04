@@ -1,5 +1,7 @@
 "use server";
 
+import type { Route } from "next";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireEmployer } from "@/lib/auth/session";
 import { userMessage, type DbError } from "@/lib/errors";
@@ -17,6 +19,14 @@ import { createClient } from "@/lib/supabase/server";
 // listing's id (a hidden field) is treated like anything else a browser sends.
 
 const NOT_FOUND = "We could not find that listing. It may have been deleted.";
+
+// Where every change to a listing ends. The pages the browser has kept show the listing, the
+// lists and the dashboard's numbers as they were; they are thrown away first, so the back
+// button shows them as they now are.
+function changedGoTo(href: Route): never {
+  revalidatePath("/", "layout");
+  redirect(href);
+}
 
 // The database's answer when a listing could not be saved.
 function saveError(error: DbError, formData: FormData): FormState {
@@ -43,7 +53,7 @@ export async function createListing(_state: FormState, formData: FormData): Prom
     .single();
   if (created.error) return saveError(created.error, formData);
 
-  redirect(listingLink(created.data.id, "listing-created"));
+  changedGoTo(listingLink(created.data.id, "listing-created"));
 }
 
 // Saves changes to a listing without touching its status. A live listing stays live, so the
@@ -98,7 +108,7 @@ export async function saveListing(_state: FormState, formData: FormData): Promis
   if (saved.error) return saveError(saved.error, formData);
   if (saved.data.length === 0) return formError(NOT_FOUND, formData);
 
-  redirect(listingLink(id, "listing-saved"));
+  changedGoTo(listingLink(id, "listing-saved"));
 }
 
 // Every status change goes through set_listing_status, which decides whether the move is
@@ -122,7 +132,7 @@ async function changeStatus(
   const { error } = await supabase.rpc("set_listing_status", { p_listing_id: id, p_status: status });
   if (error) return formError(userMessage(error));
 
-  redirect(listingLink(id, notice));
+  changedGoTo(listingLink(id, notice));
 }
 
 // Draft to live, or paused back to live.
@@ -160,5 +170,5 @@ export async function deleteListing(_state: FormState, formData: FormData): Prom
   if (deleted.error) return formError(userMessage(deleted.error));
   if (deleted.data.length === 0) return formError("This listing could not be deleted. Only a draft can be deleted.");
 
-  redirect("/employer/listings?notice=listing-deleted");
+  changedGoTo("/employer/listings?notice=listing-deleted");
 }

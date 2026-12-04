@@ -293,3 +293,54 @@ test("the dashboard is for signed-in employers only", async ({ page }) => {
   await page.goto("/employer");
   await expect(page).toHaveURL("/admin");
 });
+
+test("going back to the dashboard after dealing with something shows the numbers as they now are", async ({ page }) => {
+  const employer = await verifiedEmployer("dash-back");
+  const college = await createCollege("dash-back");
+  const student = await createStudent(college, "Alex Student");
+  const listingId = await publishListing(employer, { title: "Workshop assistant" });
+  const applicationId = await applyTo(student, listingId);
+  await signIn(page, employer.email);
+  await expect(page).toHaveURL("/employer");
+  const { waiting, standing } = numbers(page);
+  await expect(waiting.nth(0)).toHaveText(/^1\s*new application\s*Applications waiting/);
+  await expect(standing.nth(1)).toHaveText(/^1\s*live listing\s*Listings you have published/);
+
+  // The one new application is shortlisted, starting from its number.
+  await waiting.nth(0).click();
+  await expect(page).toHaveURL("/employer/applications");
+  await page.getByRole("table", { name: "Applications" }).getByRole("link", { name: "Alex Student" }).click();
+  await expect(page).toHaveURL(`/employer/applications/${applicationId}`);
+  await page.getByRole("button", { name: "Shortlist this application" }).click();
+  await expect(page).toHaveURL(/notice=application-shortlisted/);
+
+  // The browser's back button: the application, the list, then the dashboard, each as it now is.
+  await page.goBack();
+  await expect(page).toHaveURL(`/employer/applications/${applicationId}`);
+  await expect(cardCalled(page, "Status")).toContainText("Shortlisted");
+  await expect(page.getByRole("button", { name: "Shortlist this application" })).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL("/employer/applications");
+  await expect(page.getByRole("link", { name: "New (0)", exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL("/employer");
+  await expect(waiting.nth(0)).toHaveText(/^0\s*new applications\s*Applications waiting/);
+  await expect(page.getByText("Nothing is waiting for you at the moment.")).toBeVisible();
+
+  // The same for a listing that is paused, starting from the number of live listings.
+  await standing.nth(1).click();
+  await expect(page).toHaveURL("/employer/listings?status=live");
+  await page.getByRole("link", { name: "Workshop assistant" }).click();
+  await expect(page).toHaveURL(`/employer/listings/${listingId}`);
+  await page.getByRole("button", { name: "Pause listing" }).click();
+  await expect(page).toHaveURL(/notice=listing-paused/);
+  await page.goBack();
+  await expect(page).toHaveURL(`/employer/listings/${listingId}`);
+  await expect(page.getByRole("button", { name: "Pause listing" })).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL("/employer/listings?status=live");
+  await expect(page.getByRole("link", { name: "Live (0)", exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL("/employer");
+  await expect(standing.nth(1)).toHaveText(/^0\s*live listings\s*Listings you have published/);
+});
