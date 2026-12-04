@@ -158,9 +158,17 @@ export async function inviteColleague(employer: Employer, label = "invited"): Pr
   return email;
 }
 
-// A person's notifications of one kind: how many there are and how many are unread.
-export async function notificationsFor(userId: string, kind: string): Promise<{ total: number; unread: number }> {
-  const { data, error } = await adminClient().from("notifications").select("read_at").eq("user_id", userId).eq("kind", kind);
+// A person's notifications of one kind: how many there are and how many are unread. A
+// T-Placement admin is told of things in every organisation while other tests run, so theirs
+// are counted about one thing only: `about` is matched against the payload.
+export async function notificationsFor(
+  userId: string,
+  kind: string,
+  about: Record<string, string> = {},
+): Promise<{ total: number; unread: number }> {
+  let query = adminClient().from("notifications").select("read_at").eq("user_id", userId).eq("kind", kind);
+  for (const [key, value] of Object.entries(about)) query = query.eq(`payload->>${key}`, value);
+  const { data, error } = await query;
   if (error) throw new Error(`Could not read the notifications: ${error.message}`);
   const rows = data as { read_at: string | null }[];
   return { total: rows.length, unread: rows.filter((row) => row.read_at === null).length };

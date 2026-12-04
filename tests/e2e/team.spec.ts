@@ -419,6 +419,7 @@ test("someone leaves their organisation after a step to confirm, but not its onl
 }) => {
   const tpAdmin = await createPlatformAdmin("tp-admin-leaving");
   const employer = await verifiedEmployer("team-leave", "Leaving Works Ltd");
+  const toldOfNoAdmin = () => notificationsFor(tpAdmin.id, "organisation_without_admin", { organisation_id: employer.organisationId });
   const colleague = await addColleague(employer, "leaving");
   const staying = await addColleague(employer, "staying", "member", "Sam Staying");
 
@@ -487,7 +488,7 @@ test("someone leaves their organisation after a step to confirm, but not its onl
   await expect(page).toHaveURL("/get-started?notice=organisation-left");
   await expect(page.getByRole("heading", { name: "Set up your organisation" })).toBeVisible();
   expect(await rolesIn(employer.organisationId)).toEqual({});
-  expect(await notificationsFor(tpAdmin.id, "organisation_without_admin")).toEqual({ total: 1, unread: 1 });
+  expect(await toldOfNoAdmin()).toEqual({ total: 1, unread: 1 });
 });
 
 test("removing someone who has already gone says that nobody was removed", async ({ page }) => {
@@ -563,12 +564,13 @@ test("an organisation that has lost its only admin: its member is told, and T-Pl
   const tpAdmin = await createPlatformAdmin("tp-admin-no-admin");
   const name = uniqueName("No Admin Works");
   const employer = await verifiedEmployer("team-no-admin", name);
+  const toldOfNoAdmin = () => notificationsFor(tpAdmin.id, "organisation_without_admin", { organisation_id: employer.organisationId });
   const plain = await addColleague(employer, "no-admin-member");
   const leaver = await addColleague(employer, "no-admin-leaver", "member", "Lee Leaving");
   // T-Placement deletes the only admin's account. The organisation and its members stay, and
   // T-Placement's admins are told.
   await deleteAccount(employer);
-  expect(await notificationsFor(tpAdmin.id, "organisation_without_admin")).toEqual({ total: 1, unread: 1 });
+  expect(await toldOfNoAdmin()).toEqual({ total: 1, unread: 1 });
 
   // A member can still leave: nobody is kept in an organisation. T-Placement has been told
   // already, and is not told again.
@@ -579,7 +581,7 @@ test("an organisation that has lost its only admin: its member is told, and T-Pl
   await expect(leaverPage).toHaveURL("/get-started?notice=organisation-left");
   await leaverPage.context().close();
   expect(await rolesIn(employer.organisationId)).toEqual({ [plain.id]: "member" });
-  expect(await notificationsFor(tpAdmin.id, "organisation_without_admin")).toEqual({ total: 1, unread: 1 });
+  expect(await toldOfNoAdmin()).toEqual({ total: 1, unread: 1 });
 
   await signIn(page, plain.email);
   await page.goto(TEAM);
