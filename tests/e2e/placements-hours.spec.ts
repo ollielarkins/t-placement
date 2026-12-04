@@ -313,3 +313,54 @@ test("going back after confirming hours does not show them as still waiting", as
   await expect(page.getByRole("link", { name: "Hours to confirm (0)" })).toBeVisible();
   await expect(page.getByText("There are no hours waiting for you to confirm.")).toBeVisible();
 });
+
+test("a day sent again after a query waits for the employer once more, in the list and on the dashboard", async ({ page }) => {
+  const employer = await verifiedEmployer("hours-resent");
+  const college = await createCollege("hours-resent");
+  const student = await createStudent(college, "Alex Student");
+  const { placementId } = await placeStudent({ employer, college, student });
+  const day = await logHours(student, placementId, { hours: 11, daysAgo: 2 });
+  await signIn(page, employer.email);
+
+  // The list and the dashboard find waiting days by their status and by their having no
+  // review. This follows one day through every state, to show the two always agree.
+  const tile = page.getByRole("region", { name: "Waiting for you" }).getByRole("link").nth(2);
+  const tab = (count: number) => page.getByRole("link", { name: `Hours to confirm (${count})`, exact: true });
+  const rows = page.getByRole("table", { name: "Placements" }).locator("tbody tr");
+
+  // Sent for the first time: it waits for the employer.
+  await expect(page).toHaveURL("/employer");
+  await expect(tile).toHaveText(/^1\s*placement with hours to confirm/);
+  await tile.click();
+  await expect(page).toHaveURL("/employer/placements?status=hours-to-confirm");
+  await expect(tab(1)).toHaveAttribute("aria-current", "page");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Alex Student");
+
+  // Queried: the day is with the student, and nothing waits for the employer.
+  await reviewHours(employer, day, "Could you check the hours?");
+  expect(await hoursRow(day)).toMatchObject({ status: "queried", reviewed_by: employer.id });
+  await page.reload();
+  await expect(tab(0)).toHaveAttribute("aria-current", "page");
+  await expect(page.getByText("There are no hours waiting for you to confirm.")).toBeVisible();
+  await page.goto("/employer");
+  await expect(tile).toHaveText(/^0\s*placements with hours to confirm/);
+
+  // Sent again: it waits for the employer once more, with the old review gone.
+  expect(await logHours(student, placementId, { hours: 9, daysAgo: 2 })).toBe(day);
+  expect(await hoursRow(day)).toMatchObject({ status: "submitted", reviewed_by: null, reviewed_at: null, review_note: null });
+  await page.reload();
+  await expect(tile).toHaveText(/^1\s*placement with hours to confirm/);
+  await tile.click();
+  await expect(tab(1)).toHaveAttribute("aria-current", "page");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Alex Student");
+
+  // Confirmed: nothing waits any longer.
+  await reviewHours(employer, day);
+  expect(await hoursRow(day)).toMatchObject({ status: "confirmed", reviewed_by: employer.id });
+  await page.reload();
+  await expect(tab(0)).toHaveAttribute("aria-current", "page");
+  await page.goto("/employer");
+  await expect(tile).toHaveText(/^0\s*placements with hours to confirm/);
+});
