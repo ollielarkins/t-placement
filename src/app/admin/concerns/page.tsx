@@ -1,15 +1,19 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { FlashNotice } from "@/components/flash";
+import { ActionButton } from "@/components/pipeline/action-button";
 import { Pager } from "@/components/trust/pager";
 import { Details, EmptyState, PageHeader, StatusBadge, TextLink } from "@/components/ui/display";
-import type { Concern, ConcernEmployer } from "@/lib/admin/concerns";
+import { CONCERN_MOVES, handledLine, type Concern, type ConcernEmployer } from "@/lib/admin/concerns";
 import { concernsHref, employerHref } from "@/lib/admin/links";
+import { ADMIN_NOTICES } from "@/lib/admin/notices";
 import { pageNumber } from "@/lib/admin/paging";
 import { CONCERNS_PER_PAGE, listConcerns } from "@/lib/admin/queries";
 import { requireAdmin } from "@/lib/auth/session";
 import { formatDateTime } from "@/lib/format";
 import { REPORT_CATEGORIES, REPORT_STATUS, USER_ROLES } from "@/lib/labels";
+import { setConcernStatus } from "./actions";
 
 export const metadata: Metadata = { title: "Concerns" };
 
@@ -44,7 +48,8 @@ function aboutRows(concern: Concern) {
 }
 
 // Every concern raised through the site, newest first, so that someone at T-Placement can
-// read each one. Reading only: nothing here changes a concern.
+// read each one, say they are dealing with it, and close it once it has been dealt with.
+// Each button is a form of its own, so it works with JavaScript off.
 export default async function AdminConcernsPage({ searchParams }: PageProps<"/admin/concerns">) {
   const [, query] = await Promise.all([requireAdmin(), searchParams]);
   const page = pageNumber(query.page);
@@ -54,9 +59,10 @@ export default async function AdminConcernsPage({ searchParams }: PageProps<"/ad
 
   return (
     <>
+      <FlashNotice notice={query.notice} messages={ADMIN_NOTICES} />
       <PageHeader
         title="Concerns"
-        lead="What students, employers and colleges have reported through T-Placement, newest first. You can read concerns here. They cannot be changed from this page yet."
+        lead="What students, employers and colleges have reported through T-Placement, newest first. When you start dealing with a concern, mark it as being looked into, so nobody else picks it up. Close it once it has been dealt with."
       />
       {concerns.length === 0 ? (
         <EmptyState title="No concerns have been raised" />
@@ -64,7 +70,7 @@ export default async function AdminConcernsPage({ searchParams }: PageProps<"/ad
         <>
           <ol className="space-y-4">
             {concerns.map((concern) => (
-              <li key={concern.id} className="rounded-lg border border-line bg-white p-6">
+              <li key={concern.id} id={`concern-${concern.id}`} className="scroll-mt-6 rounded-lg border border-line bg-white p-6">
                 <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                   <h2 className="text-lg font-semibold">{REPORT_CATEGORIES[concern.category]}</h2>
                   <StatusBadge status={concern.status} labels={REPORT_STATUS} />
@@ -78,6 +84,20 @@ export default async function AdminConcernsPage({ searchParams }: PageProps<"/ad
                 <p className="mt-4 whitespace-pre-wrap break-words text-base">{concern.body}</p>
                 <div className="mt-4">
                   <Details rows={aboutRows(concern)} />
+                </div>
+                {concern.handled ? <p className="mt-4 text-sm">{handledLine(concern, formatDateTime)}</p> : null}
+                <div className="mt-4 flex flex-wrap items-end gap-3">
+                  {CONCERN_MOVES[concern.status].map((move, index) => (
+                    <ActionButton
+                      key={move.to}
+                      action={setConcernStatus}
+                      fields={{ report_id: concern.id, status: move.to, page: String(page) }}
+                      variant={index === 0 ? "primary" : "secondary"}
+                    >
+                      {move.label}
+                      <span className="sr-only"> (the concern raised on {formatDateTime(concern.created_at)})</span>
+                    </ActionButton>
+                  ))}
                 </div>
               </li>
             ))}

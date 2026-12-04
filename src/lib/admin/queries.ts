@@ -115,7 +115,9 @@ export async function listConcerns(page: number): Promise<{ concerns: Concern[];
   const { from, to } = pageRange(page, CONCERNS_PER_PAGE);
   const reports = await supabase
     .from("reports")
-    .select("id, category, body, status, created_at, raised_by, about_user_id, placement_id, listing_id", { count: "exact" })
+    .select("id, category, body, status, created_at, raised_by, about_user_id, placement_id, listing_id, handled_by, handled_at", {
+      count: "exact",
+    })
     .order("created_at", { ascending: false })
     .order("id")
     .range(from, to);
@@ -140,7 +142,12 @@ export async function listConcerns(page: number): Promise<{ concerns: Concern[];
       (ids) => supabase.from("organisations").select("id, name").in("id", ids),
     ),
     readByIds(
-      distinct([...rows.map((row) => row.raised_by), ...rows.map((row) => row.about_user_id), ...placements.map((row) => row.student_id)]),
+      distinct([
+        ...rows.map((row) => row.raised_by),
+        ...rows.map((row) => row.about_user_id),
+        ...rows.map((row) => row.handled_by),
+        ...placements.map((row) => row.student_id),
+      ]),
       "Reading the people concerns are about",
       (ids) => supabase.from("profiles").select("id, full_name, role").in("id", ids),
     ),

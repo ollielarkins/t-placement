@@ -543,6 +543,9 @@ isOneToOne: false
 "admin_set_organisation_status":
 { Args: { "p_note"?: string,"p_organisation_id": string,"p_status": Database["public"]['Enums']["verification_status"] }; Returns: undefined
                            },
+"admin_set_report_status":
+{ Args: { "p_report_id": string,"p_status": Database["public"]['Enums']["report_status"] }; Returns: undefined
+                           },
 "admin_verify_employer":
 { Args: { "p_employer_version": string,"p_organisation_id": string,"p_organisation_version": string }; Returns: undefined
                            },

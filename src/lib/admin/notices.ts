@@ -8,4 +8,7 @@ export const ADMIN_NOTICES: Record<string, string> = {
     "This employer has been rejected. Everyone in the organisation has been sent a notification and can read your reason.",
   "employer-suspended":
     "This employer has been suspended. Everyone in the organisation has been sent a notification and can read your reason.",
+  "concern-investigating": "The concern is marked as being looked into by you.",
+  "concern-closed": "The concern has been closed.",
+  "concern-open": "The concern is open again.",
 };

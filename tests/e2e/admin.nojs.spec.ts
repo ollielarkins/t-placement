@@ -1,5 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { createEmployer, signIn } from "./support/people";
+import { createAccount, createEmployer, signIn } from "./support/people";
 import {
   alertSaying,
   cardTitled,
@@ -8,10 +9,11 @@ import {
   inWords,
   organisationRow,
   renameOrganisation,
+  statusSaying,
   todayInUk,
   uniqueName,
 } from "./support/trust";
-import { addDocument, createPlatformAdmin, daysFromToday, setSafeguardingLead } from "./support/world";
+import { addConcern, addDocument, concernRow, createPlatformAdmin, daysFromToday, setSafeguardingLead } from "./support/world";
 
 // T-Placement's own pages with JavaScript switched off (see playwright.config.ts): checking
 // documents and deciding about an employer have to work as plain web forms.
@@ -129,4 +131,21 @@ test("rejecting, then suspending after a later verification, with no JavaScript"
   await expect(page).toHaveURL(`${employerPage}?notice=employer-suspended`);
   await expect(page.getByRole("status")).toContainText("This employer has been suspended.");
   expect((await organisationRow(employer.organisationId)).status).toBe("suspended");
+});
+
+test("picking up and closing a concern with no JavaScript", async ({ page }) => {
+  const tpAdmin = await createPlatformAdmin();
+  const reporter = await createAccount("nojs-concern");
+  const tag = randomUUID().slice(0, 8);
+  const concernId = await addConcern(reporter, `Nobody signed the visitors' book. ${tag}`);
+
+  await signIn(page, tpAdmin.email);
+  await page.goto("/admin/concerns");
+  const concern = page.getByRole("main").getByRole("listitem").filter({ hasText: tag });
+  await concern.getByRole("button", { name: "Start looking into it" }).click();
+  await expect(page).toHaveURL(`/admin/concerns?notice=concern-investigating#concern-${concernId}`);
+  await expect(statusSaying(page, "The concern is marked as being looked into by you.")).toBeVisible();
+  await concern.getByRole("button", { name: "Close" }).click();
+  await expect(statusSaying(page, "The concern has been closed.")).toBeVisible();
+  expect((await concernRow(concernId)).status).toBe("closed");
 });

@@ -23,6 +23,12 @@ export function checkDocumentHref(organisationId: string, documentId: string): R
   return `/admin/employers/${organisationId}/documents/${documentId}/check` as Route;
 }
 
-export function concernsHref(page = 1): Route {
-  return (page > 1 ? `/admin/concerns?page=${page}` : "/admin/concerns") as Route;
+// The list of concerns. After a concern has been moved on, the address also carries a
+// message to show once (see ADMIN_NOTICES) and goes straight to that concern.
+export function concernsHref(page = 1, after?: { notice: string; concernId: string }): Route {
+  const query = new URLSearchParams();
+  if (page > 1) query.set("page", String(page));
+  if (after) query.set("notice", after.notice);
+  const text = query.toString();
+  return `/admin/concerns${text ? `?${text}` : ""}${after ? `#concern-${after.concernId}` : ""}` as Route;
 }

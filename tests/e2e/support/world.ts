@@ -549,6 +549,39 @@ export async function addManyConcerns(from: Pick<Account, "id">, bodies: string[
   );
 }
 
+// One concern about nothing in particular, written straight into the database. Gives its id.
+export async function addConcern(from: Pick<Account, "id">, body: string): Promise<string> {
+  const row = await done(
+    "Could not add the concern",
+    adminClient().from("reports").insert({ raised_by: from.id, category: "other", body }).select("id").single(),
+  );
+  return (row as { id: string }).id;
+}
+
+// A concern as the database holds it.
+type StoredConcern = { status: string; handled_by: string | null; handled_at: string | null };
+
+export async function concernRow(reportId: string): Promise<StoredConcern> {
+  const row = await done(
+    "Could not read the concern",
+    adminClient().from("reports").select("status, handled_by, handled_at").eq("id", reportId).single(),
+  );
+  if (!row) throw new Error("Could not read the concern: no row");
+  return row as StoredConcern;
+}
+
+// Moves a concern on, the way the admin concerns page does. A refusal is thrown with the
+// database's own words.
+export async function setConcernStatus(
+  person: Pick<Account, "email" | "password">,
+  reportId: string,
+  status: "open" | "investigating" | "closed",
+) {
+  const client = await actingAs(person);
+  const { error } = await client.rpc("admin_set_report_status", { p_report_id: reportId, p_status: status });
+  if (error) throw new Error(error.message);
+}
+
 export async function reportConcern(
   from: Pick<Account, "email" | "password">,
   concern: {

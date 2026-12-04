@@ -17,6 +17,9 @@ export type ReportRow = {
   about_user_id: string | null;
   placement_id: string | null;
   listing_id: string | null;
+  // The admin who last picked the concern up or closed it, and when. Both null while it is open.
+  handled_by: string | null;
+  handled_at: string | null;
 };
 
 export type PlacementRow = {
@@ -48,6 +51,8 @@ export type Concern = {
   raisedBy: { name: string | null; role: Enums["user_role"] | null } | null;
   // The person the concern names, when the reporter named one.
   aboutPerson: { name: string | null } | null;
+  // Who is looking into it, or closed it, and when. Null while it is open.
+  handled: { by: string | null; at: string } | null;
   // What it is about. "missing": it pointed at a placement or listing that can no longer be read.
   placement: { roleTitle: string; studentName: string | null; employer: ConcernEmployer | null } | "missing" | null;
   listing: { title: string; employer: ConcernEmployer | null } | "missing" | null;
@@ -88,6 +93,10 @@ export function assembleConcerns(
       created_at: report.created_at,
       raisedBy: raisedBy ? { name: raisedBy.full_name, role: raisedBy.role } : null,
       aboutPerson: report.about_user_id ? { name: about?.full_name ?? null } : null,
+      handled:
+        report.status !== "open" && report.handled_at
+          ? { by: (report.handled_by && profiles.get(report.handled_by)?.full_name) || null, at: report.handled_at }
+          : null,
       placement: placement
         ? {
             roleTitle: placement.role_title,
@@ -104,4 +113,34 @@ export function assembleConcerns(
           : null,
     };
   });
+}
+
+type ReportStatus = Enums["report_status"];
+
+// What an admin can do with a concern next, as buttons, the usual next step first. Picking
+// a concern up says that someone is dealing with it; "Stop looking into it" is for a
+// concern picked up by mistake. A closed concern can be opened again.
+export const CONCERN_MOVES: Record<ReportStatus, readonly { to: ReportStatus; label: string }[]> = {
+  open: [
+    { to: "investigating", label: "Start looking into it" },
+    { to: "closed", label: "Close" },
+  ],
+  investigating: [
+    { to: "closed", label: "Close" },
+    { to: "open", label: "Stop looking into it" },
+  ],
+  closed: [{ to: "open", label: "Reopen" }],
+};
+
+export function isReportStatus(value: unknown): value is ReportStatus {
+  return typeof value === "string" && Object.hasOwn(CONCERN_MOVES, value);
+}
+
+// Who has the concern, in a sentence. Null while nobody has picked it up.
+export function handledLine(concern: Pick<Concern, "status" | "handled">, when: (at: string) => string): string | null {
+  if (!concern.handled) return null;
+  const by = concern.handled.by ?? "an admin whose account can no longer be read";
+  return concern.status === "closed"
+    ? `Closed by ${by} on ${when(concern.handled.at)}.`
+    : `Being looked into by ${by} since ${when(concern.handled.at)}.`;
 }
