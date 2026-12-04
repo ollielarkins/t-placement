@@ -1,10 +1,10 @@
 // A conversation that is over takes no more messages (except from T-Placement), and an
 // employer that is not verified cannot write to students. Reading never changes.
 
-import { test, before } from 'node:test';
+import { test, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  rows, ownerRows, rpc, refused, daysFromToday,
+  rows, ownerRows, rpc, refused, daysFromToday, forgetLimits,
   makeAdmin, makeCollege, makeStudent, makeVerifiedEmployer, joinOrganisation, makeLiveListing,
   setOrganisationStatus, placeStudent, threadOf,
 } from './helpers.mjs';
@@ -67,6 +67,9 @@ before(async () => {
   id.listing = await makeLiveListing(employer.user, employer.org, { places: 20 });
   id.outsider = (await makeVerifiedEmployer('closed-outsider@example.test', 'Closed Outsider Ltd', id.admin)).user;
 });
+
+// The same people write on many threads here, faster than the limit on messages allows.
+beforeEach(forgetLimits);
 
 test('nobody but T-Placement writes on the thread of an application that was not successful', async () => {
   const { who, application, thread } = await applicationWithMessages();

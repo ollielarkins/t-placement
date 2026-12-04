@@ -46,7 +46,7 @@ test('the functions the app can call are exactly these, for signed-in users only
     'national_placement_stats()',
     'organisation_members(p_organisation_id uuid)',
     'resubmit_organisation(p_organisation_id uuid)',
-    'review_hours(p_hours_log_id uuid, p_confirm boolean, p_note text)',
+    'review_hours(p_hours_log_id uuid, p_confirm boolean, p_note text, p_expected_hours numeric)',
     'set_application_status(p_application_id uuid, p_status application_status, p_reason text)',
     'set_listing_status(p_listing_id uuid, p_status listing_status)',
     'set_membership_role(p_organisation_id uuid, p_user_id uuid, p_role membership_role)',

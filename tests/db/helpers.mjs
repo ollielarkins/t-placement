@@ -76,6 +76,11 @@ export const rpc = async (userId, fn, args = {}) => {
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// The database limits how often one person can send messages and reports, log placements,
+// choose a college and send invitations (see 20261204101500). Tests do in a second what
+// people do over days, so files that do a lot as one person forget the counts before each test.
+export const forgetLimits = () => ownerRows('delete from private.rate_counts');
+
 // The SQL for calling a public function, for use inside open() or overlap().
 export const call = (fn, args = {}) => ({
   text: `select public.${fn}(${Object.keys(args).map((n, i) => `${n} => $${i + 1}`).join(', ')}) as result`,
