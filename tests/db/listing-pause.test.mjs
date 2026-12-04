@@ -31,6 +31,10 @@ const told = async (user, kind) =>
     .map((row) => row.payload);
 const held = async (listing) =>
   (await ownerRows('select listing_id from public.listing_pauses where listing_id = $1', [listing])).length === 1;
+const state = async (listing) => ({
+  ...(await ownerRows('select status, closed_because_full from public.listings where id = $1', [listing]))[0],
+  held: await held(listing),
+});
 
 before(async () => {
   id.admin = await makeAdmin('pause-admin@example.test');
@@ -108,7 +112,7 @@ test('T-Placement still cannot publish a draft or a listing the employer paused'
   assert.equal(await listingStatus(own), 'paused');
 });
 
-test('the employer can still change and close the listing, and the pause goes when the listing closes', async () => {
+test('the employer can still change and close the listing, and the pause goes when the listing is closed for good', async () => {
   const e = await employer();
   const listing = await makeLiveListing(e.user, e.org);
   await setListingStatus(id.admin, listing, 'paused');
@@ -117,14 +121,94 @@ test('the employer can still change and close the listing, and the pause goes wh
   assert.equal(await listingStatus(listing), 'closed');
   assert.equal(await held(listing), false);
 
-  // A listing that fills up when its places are lowered closes, and the pause goes with it.
+  // A listing that fills up when its places are lowered closes, but only because it is full:
+  // the pause stays (confirmation round of #10, below).
   const full = await makeLiveListing(e.user, e.org, { places: 2 });
   await placeStudent(await student(), e.user, full);
   await setListingStatus(id.admin, full, 'paused');
   assert.equal(await count(e.user, 'update public.listings set places = 1 where id = $1', [full]), 1);
-  assert.deepEqual((await ownerRows('select status, closed_because_full from public.listings where id = $1', [full]))[0],
-    { status: 'closed', closed_because_full: true });
-  assert.equal(await held(full), false);
+  assert.deepEqual(await state(full), { status: 'closed', closed_because_full: true, held: true });
+});
+
+// ---------------------------------------------------------------------------
+// T-Placement's pause lasts while the listing is full (confirmation round of #10)
+// ---------------------------------------------------------------------------
+// A listing that closes only because its places are taken comes back, paused, when one comes
+// free (free_listing_place). If T-Placement had paused it, it comes back paused by T-Placement.
+// The pause goes only when T-Placement makes the listing live, or the listing is closed for good.
+
+// A listing with two places, one taken by a student whose placement waits for the college (which
+// approves by hand), and another student who applied before T-Placement paused it.
+async function pausedWithAPlaceTaken() {
+  const e = await employer();
+  const listing = await makeLiveListing(e.user, e.org, { places: 2 });
+  const placedStudent = await student();
+  const { placement } = await placeStudent(placedStudent, e.user, listing);
+  const waiting = await student();
+  const application = await rpc(waiting, 'apply_to_listing', { p_listing_id: listing });
+  await setListingStatus(id.admin, listing, 'paused');
+  assert.deepEqual(await state(listing), { status: 'paused', closed_because_full: false, held: true });
+  return { e, listing, placedStudent, placement, application };
+}
+
+// Nothing the employer does takes anyone on: it cannot make the listing live, offer a place,
+// or let a new student apply.
+async function stillHeld({ e, listing, application }) {
+  await assert.rejects(setListingStatus(e.user, listing, 'live'), refused('P0001', HELD));
+  await assert.rejects(setListingStatus(e.member, listing, 'live'), refused('P0001', HELD));
+  assert.equal(await count(e.user, 'update public.listings set places = 2 where id = $1', [listing]), 1);
+  await assert.rejects(rpc(e.user, 'set_application_status', { p_application_id: application, p_status: 'offered' }),
+    refused('P0001', /^You can only make an offer while the listing is live\.$/));
+  await assert.rejects(rpc(await student(), 'apply_to_listing', { p_listing_id: listing }),
+    refused('P0001', /^This placement is not open for applications\.$/));
+  assert.deepEqual(await state(listing), { status: 'paused', closed_because_full: false, held: true });
+}
+
+for (const [how, freePlace] of [
+  ['the student cancels', (s) => rpc(s.placedStudent, 'set_placement_status', { p_placement_id: s.placement, p_status: 'cancelled' })],
+  ['the college refuses the placement', (s) => rpc(id.tutor, 'decide_placement', { p_placement_id: s.placement, p_approve: false, p_reason: 'Not suitable for this student.' })],
+]) {
+  test(`the employer fills a listing T-Placement paused and ${how}: it reopens still paused by T-Placement`, async () => {
+    const s = await pausedWithAPlaceTaken();
+    // Lowering places to the one taken closes the listing because it is full; the pause stays.
+    assert.equal(await count(s.e.user, 'update public.listings set places = 1 where id = $1', [s.listing]), 1);
+    assert.deepEqual(await state(s.listing), { status: 'closed', closed_because_full: true, held: true });
+
+    await freePlace(s);
+    assert.deepEqual(await state(s.listing), { status: 'paused', closed_because_full: false, held: true });
+    await stillHeld(s);
+
+    // T-Placement can still lift its pause; the employer is told and has the listing back.
+    await setListingStatus(id.admin, s.listing, 'live');
+    assert.deepEqual(await state(s.listing), { status: 'live', closed_because_full: false, held: false });
+    assert.deepEqual(await told(s.e.user, 'listing_pause_lifted'), [{ listing_id: s.listing }]);
+    await rpc(s.e.user, 'set_application_status', { p_application_id: s.application, p_status: 'offered' });
+  });
+}
+
+test('a full listing T-Placement paused, closed for good by the employer or by T-Placement: the pause goes and nothing reopens it', async () => {
+  for (const closer of ['member', 'admin']) {
+    const s = await pausedWithAPlaceTaken();
+    assert.equal(await count(s.e.user, 'update public.listings set places = 1 where id = $1', [s.listing]), 1);
+    // Asking to close a listing that is closed because it is full closes it for good.
+    await setListingStatus(closer === 'member' ? s.e.member : id.admin, s.listing, 'closed');
+    assert.deepEqual(await state(s.listing), { status: 'closed', closed_because_full: false, held: false }, closer);
+    await rpc(s.placedStudent, 'set_placement_status', { p_placement_id: s.placement, p_status: 'cancelled' });
+    assert.deepEqual(await state(s.listing), { status: 'closed', closed_because_full: false, held: false }, closer);
+    await assert.rejects(setListingStatus(s.e.user, s.listing, 'live'), refused('P0001', /^A listing cannot go from closed to live\.$/));
+    await assert.rejects(setListingStatus(id.admin, s.listing, 'live'), refused('42501', ONLY_EMPLOYER));
+  }
+});
+
+test('a full listing T-Placement paused keeps the pause through a suspension and the employer being verified again', async () => {
+  const s = await pausedWithAPlaceTaken();
+  assert.equal(await count(s.e.user, 'update public.listings set places = 1 where id = $1', [s.listing]), 1);
+  await setOrganisationStatus(id.admin, s.e.org, 'suspended', 'Under review.');
+  assert.deepEqual(await state(s.listing), { status: 'closed', closed_because_full: true, held: true });
+  await setOrganisationStatus(id.admin, s.e.org, 'verified');
+  assert.deepEqual(await state(s.listing), { status: 'closed', closed_because_full: true, held: true });
+  await rpc(s.placedStudent, 'set_placement_status', { p_placement_id: s.placement, p_status: 'cancelled' });
+  await stillHeld(s);
 });
 
 test('a listing T-Placement paused stays paused through a suspension; those the suspension paused come back to the employer', async () => {
