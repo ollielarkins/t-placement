@@ -189,7 +189,7 @@ test('only the employer\'s own members change its listings', async () => {
   assert.equal(await count(id.colleague, 'delete from public.listings where id = $1', [draft]), 1);
 });
 
-test('T-Placement admins can pause or close any listing, but not publish one', async () => {
+test('T-Placement admins can pause or close any listing, but publish only one they paused', async () => {
   const { user, org } = await freshEmployer();
   const colleague = await joinOrganisation('listings-admin-colleague@example.test', org, 'member');
   const draft = await makeListing(user, org);
@@ -200,7 +200,7 @@ test('T-Placement admins can pause or close any listing, but not publish one', a
   await assert.rejects(setListingStatus(id.admin, draft, 'closed'), refused('P0001', /^A listing cannot go from draft to closed\.$/));
   await setListingStatus(id.admin, live, 'paused');
   assert.equal(await listingStatus(live), 'paused');
-  await assert.rejects(setListingStatus(id.admin, live, 'live'), cannotPublish);
+  // Making it live again is T-Placement's to do, not the employer's (listing-pause.test.mjs).
   await setListingStatus(id.admin, live, 'closed');
   assert.equal(await listingStatus(live), 'closed');
   const second = await makeLiveListing(user, org);
@@ -241,8 +241,13 @@ test('a suspended employer\'s listings come down and stay down until it is verif
   await assert.rejects(count(user, "update public.listings set title = 'Edited while pending' where id = $1", [draft]),
     refused('P0001', /^Listings can only be live while your organisation is verified\.$/));
   await setListingStatus(user, draft, 'paused');
-  assert.equal(await count(user, "update public.listings set title = 'Edited while paused' where id = $1", [draft]), 1);
+  // Paused, it still cannot be changed, because the students who applied read it
+  // (on-hold.test.mjs). Once verified again, it can.
+  await assert.rejects(count(user, "update public.listings set title = 'Edited while paused' where id = $1", [draft]),
+    refused('P0001', /^Your listings cannot be changed while your organisation is not verified\. Contact T-Placement\.$/));
   await assert.rejects(setListingStatus(user, draft, 'live'), refused('P0001', NOT_VERIFIED));
+  await setOrganisationStatus(id.admin, org, 'verified');
+  assert.equal(await count(user, "update public.listings set title = 'Edited once verified again' where id = $1", [draft]), 1);
 });
 
 test('publishing at the very moment the employer is suspended never leaves a live listing', async () => {

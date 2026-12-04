@@ -32,8 +32,10 @@ test('the functions the app can call are exactly these, for signed-in users only
     'admin_set_report_status(p_report_id uuid, p_status report_status)',
     'admin_verify_employer(p_organisation_id uuid, p_organisation_version timestamp with time zone, p_employer_version timestamp with time zone)',
     'apply_to_listing(p_listing_id uuid, p_cover_note text)',
+    'audit_entries(p_table_name text, p_record_id text)',
     'cancel_invitation(p_invitation_id uuid)',
     'college_settings(p_college_id uuid)',
+    'concerns()',
     'complete_student_onboarding(p_full_name text, p_date_of_birth date, p_college_id uuid, p_route_id smallint, p_t_level_subject text, p_year_of_study smallint, p_postcode text)',
     'create_employer_organisation(p_name text, p_postcode text, p_region region, p_address_line1 text, p_town text, p_website text, p_sector text, p_size_band text, p_companies_house_number text, p_charity_number text)',
     'decide_placement(p_placement_id uuid, p_approve boolean, p_reason text)',
@@ -164,14 +166,15 @@ test('the tables kept for one side can be read and nothing else', async () => {
     `select g.table_name || ' ' || lower(g.privilege_type) || ' ' || g.grantee as grant
      from information_schema.table_privileges g
      where g.table_schema = 'public' and g.grantee in ('anon', 'authenticated')
-       and g.table_name in ('organisation_status_notes', 'placement_decisions')
+       and g.table_name in ('organisation_status_notes', 'placement_decisions', 'listing_pauses')
      union
      select c.table_name || '.' || c.column_name || ' ' || lower(c.privilege_type) || ' ' || c.grantee
      from information_schema.column_privileges c
      where c.table_schema = 'public' and c.grantee in ('anon', 'authenticated')
-       and c.table_name in ('organisation_status_notes', 'placement_decisions') and c.privilege_type <> 'SELECT'
+       and c.table_name in ('organisation_status_notes', 'placement_decisions', 'listing_pauses') and c.privilege_type <> 'SELECT'
      order by 1`);
   assert.deepEqual(grants.map((g) => g.grant), [
+    'listing_pauses select authenticated',
     'organisation_status_notes select authenticated', 'placement_decisions select authenticated',
   ]);
 });

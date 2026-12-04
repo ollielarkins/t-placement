@@ -245,7 +245,7 @@ test('an accepted invitation cannot be cancelled', async () => {
 });
 
 test('cancelled invitations stay in the audit log, without their tokens', async () => {
-  const entries = await rows(id.admin, "select old_row from public.audit_log where table_name = 'invitations' and action = 'delete' and old_row ->> 'email' = 'to-cancel@example.test'");
+  const entries = await rows(id.admin, "select old_row from public.audit_entries('invitations') where action = 'delete' and old_row ->> 'email' = 'to-cancel@example.test'");
   assert.equal(entries.length, 2);
   assert.ok(entries.every((e) => !('token' in e.old_row)));
 });

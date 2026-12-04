@@ -341,10 +341,10 @@ test('DfE sees national figures only, with small numbers hidden', async () => {
 });
 
 test('every change is in the audit log, which only admins can read', async () => {
-  const [{ n }] = await rows(id.admin, "select count(*)::int as n from public.audit_log where table_name = 'placements'");
+  const [{ n }] = await rows(id.admin, "select count(*)::int as n from public.audit_entries('placements')");
   assert.ok(n >= 5);
-  assert.equal((await rows(id.staffX, 'select * from public.audit_log')).length, 0);
-  const tokens = await rows(id.admin, "select count(*)::int as n from public.audit_log where new_row ? 'token'");
+  assert.equal((await rows(id.staffX, 'select * from public.audit_entries()')).length, 0);
+  const tokens = await rows(id.admin, "select count(*)::int as n from public.audit_entries() where new_row ? 'token'");
   assert.equal(tokens[0].n, 0);
 });
 

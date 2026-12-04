@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 import {
   BUCKET, rows, ownerRows, rpc, createUser, makeAdmin, makeCollege, makeStudent, makeEmployer, makeVerifiedEmployer,
   joinOrganisation, uploadDocument, setOrganisationStatus, makeListing, makeLiveListing, placeStudent, threadOf,
-  forgetLimits, todayIso,
+  forgetLimits, todayIso, raiseConcern,
 } from './helpers.mjs';
 
 const id = {};
@@ -80,9 +80,7 @@ before(async () => {
   id.invitation = await rpc(id.boss, 'invite_to_organisation', {
     p_organisation_id: id.employer, p_email: 'invited@answer.example.test', p_user_role: 'employer',
   });
-  [{ id: id.report }] = await rows(id.student,
-    "insert into public.reports (placement_id, category, body) values ($1, 'other', 'A question about my placement.') returning id",
-    [id.placement]);
+  id.report = await raiseConcern(id.student, { placement_id: id.placement, category: 'other', body: 'A question about my placement.' });
 });
 
 beforeEach(forgetLimits);

@@ -300,6 +300,6 @@ test('after resubmitting, the employer goes through the same checks', async () =
   await verifyEmployer(id.userB, id.orgB, id.admin);
   assert.equal(await statusOf(id.orgB), 'verified');
   const [audit] = await as(id.admin, (q) => q(
-    "select count(*)::int as n from public.audit_log where table_name = 'organisations' and record_id = $1 and action = 'update'", [id.orgB])).then((r) => r.rows);
+    "select count(*)::int as n from public.audit_entries('organisations', $1) where action = 'update'", [id.orgB])).then((r) => r.rows);
   assert.ok(audit.n >= 4);
 });

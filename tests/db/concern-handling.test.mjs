@@ -13,6 +13,7 @@ import { randomUUID } from 'node:crypto';
 import {
   rows, ownerRows, rpc, refused, call, overlap, createUser, makeAdmin, makeCollege, makeCollegeStaff, makeStudent,
   makeVerifiedEmployer, joinOrganisation, makeLiveListing, placeStudent, setOrganisationStatus, forgetLimits,
+  raiseConcern,
 } from './helpers.mjs';
 
 const id = {};
@@ -20,13 +21,7 @@ let n = 0;
 
 const NAME_SOMEONE = /^Name someone involved in what you are reporting, or leave the name out\.$/;
 
-const raise = async (userId, report) => {
-  const columns = Object.keys(report);
-  const [row] = await rows(userId,
-    `insert into public.reports (${columns.join(', ')}) values (${columns.map((_, i) => `$${i + 1}`).join(', ')}) returning id`,
-    Object.values(report));
-  return row.id;
-};
+const raise = raiseConcern;
 const concern = (extra = {}) => ({ category: 'safeguarding', body: `Concern ${++n}.`, ...extra });
 const toldAbout = async (userId, report) =>
   (await ownerRows(
@@ -159,12 +154,13 @@ test('a concern raised at the moment the student is confirmed reaches the colleg
   const first = await endedThenMoved(id.laterCollege);
   const raiseOn = (placement) => ({
     user: id.boss, params: [placement],
-    text: "insert into public.reports (placement_id, category, body) values ($1, 'safeguarding', 'At the same moment.') returning id",
+    text: "insert into public.reports (placement_id, category, body) values ($1, 'safeguarding', 'At the same moment.')",
   });
   const confirm = (student) => ({ user: id.laterTutor, ...call('set_student_college_link', { p_student_id: student, p_status: 'confirmed' }) });
   const raised = await overlap(confirm(first.student), raiseOn(first.placement));
   assert.equal(raised.error, undefined);
-  assert.equal(await toldAbout(id.laterTutor, raised.rows[0].id), 1);
+  const [firstReport] = await ownerRows('select id from public.reports where placement_id = $1', [first.placement]);
+  assert.equal(await toldAbout(id.laterTutor, firstReport.id), 1);
 
   // The concern first, the confirmation while it is still open.
   const second = await endedThenMoved(id.laterCollege);
@@ -199,7 +195,7 @@ test('T-Placement admins mark a concern as being looked at, closed or open again
   await setStatus(id.adminA, 'open');
   assert.deepEqual(await state(), { status: 'open', handled_by: null, handled: false });
   // Whoever raised it sees where it has got to.
-  assert.deepEqual(await rows(id.boss, 'select status from public.reports where id = $1', [report]), [{ status: 'open' }]);
+  assert.deepEqual(await rows(id.boss, 'select status from public.concerns() where id = $1', [report]), [{ status: 'open' }]);
 
   // The admin a concern is about cannot deal with it: to them it is not there.
   const aboutAdmin = await raise(id.boss, concern({ about_user_id: id.adminB, category: 'conduct' }));
