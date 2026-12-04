@@ -6,6 +6,7 @@ import {
   addManyInvitations,
   addManyMembers,
   alertSaying,
+  cardTitled,
   dateInWords,
   expectNoAccess,
   expectPageNotFound,
@@ -16,15 +17,17 @@ import {
   membersOf,
   momentInWords,
   removeColleague,
+  removePlatformAdmin,
   rolesIn,
   setColleagueRole,
   setHiddenField,
   signedInAs,
   statusSaying,
+  uniqueName,
   waitingInvitationsOf,
 } from "./support/trust";
-import { sharedAdmin, verifiedEmployer } from "./support/pipeline";
-import { addColleague, deleteAccount, setOrganisationStatus, verifyEmployer } from "./support/world";
+import { notificationsFor, sharedAdmin, verifiedEmployer } from "./support/pipeline";
+import { addColleague, createPlatformAdmin, deleteAccount, setOrganisationStatus, verifyEmployer } from "./support/world";
 
 // The team page: who is in an employer's organisation, and what its admins can do about
 // it. These stories follow an admin inviting, cancelling, changing roles and removing, and
@@ -410,9 +413,14 @@ test("an admin removes a colleague, who loses access at once", async ({ page, br
   await expectPageNotFound(page);
 });
 
-test("someone leaves their organisation after a step to confirm, but never its only admin", async ({ page, browser }) => {
+test("someone leaves their organisation after a step to confirm, but not its only admin while others are in it", async ({
+  page,
+  browser,
+}) => {
+  const tpAdmin = await createPlatformAdmin("tp-admin-leaving");
   const employer = await verifiedEmployer("team-leave", "Leaving Works Ltd");
   const colleague = await addColleague(employer, "leaving");
+  const staying = await addColleague(employer, "staying", "member", "Sam Staying");
 
   // The only admin is told what to do first, and given nothing to press. The database
   // refuses them too.
@@ -440,14 +448,14 @@ test("someone leaves their organisation after a step to confirm, but never its o
   // Thinking better of it changes nothing.
   await colleaguePage.getByRole("main").getByRole("link", { name: "Cancel" }).click();
   await expect(colleaguePage).toHaveURL(TEAM);
-  expect(Object.keys(await rolesIn(employer.organisationId))).toHaveLength(2);
+  expect(Object.keys(await rolesIn(employer.organisationId))).toHaveLength(3);
 
   await colleaguePage.getByRole("link", { name: "Leave this organisation" }).click();
   await colleaguePage.getByRole("button", { name: "Leave organisation" }).click();
   await expect(colleaguePage).toHaveURL("/get-started?notice=organisation-left");
   await expect(statusSaying(colleaguePage, "You have left your organisation. Your account is still open.")).toBeVisible();
   await expect(colleaguePage.getByRole("heading", { name: "Set up your organisation" })).toBeVisible();
-  expect(await rolesIn(employer.organisationId)).toEqual({ [employer.id]: "admin" });
+  expect(await rolesIn(employer.organisationId)).toEqual({ [employer.id]: "admin", [staying.id]: "member" });
   for (const path of ["/employer", TEAM, `${TEAM}/leave`]) {
     await colleaguePage.goto(path);
     await expect(colleaguePage).toHaveURL("/get-started");
@@ -465,7 +473,21 @@ test("someone leaves their organisation after a step to confirm, but never its o
   expect((await invitationsOf(employer.organisationId)).map((row) => row.id)).not.toContain(invitation.id);
   await page.getByRole("button", { name: "Leave organisation" }).click();
   await expect(alertSaying(page, "An organisation needs at least one admin.")).toBeVisible();
-  expect(await rolesIn(employer.organisationId)).toEqual({ [employer.id]: "admin" });
+  expect(await rolesIn(employer.organisationId)).toEqual({ [employer.id]: "admin", [staying.id]: "member" });
+
+  // Once nobody else is in it, the last person can leave: nobody is kept in an organisation.
+  // They are told what that leaves behind, and T-Placement is told.
+  await leaveOrganisation(staying, employer.organisationId);
+  await page.goto(`${TEAM}/leave`);
+  await expect(page.getByRole("heading", { name: "Leave Leaving Works Ltd?" })).toBeVisible();
+  await expect(page.getByRole("main")).toContainText(
+    "You are the only person in Leaving Works Ltd, so nobody will be left to look after it. Its listings stay as they are until T-Placement looks at it, so close any that students should no longer apply to first. T-Placement will be told.",
+  );
+  await page.getByRole("button", { name: "Leave organisation" }).click();
+  await expect(page).toHaveURL("/get-started?notice=organisation-left");
+  await expect(page.getByRole("heading", { name: "Set up your organisation" })).toBeVisible();
+  expect(await rolesIn(employer.organisationId)).toEqual({});
+  expect(await notificationsFor(tpAdmin.id, "organisation_without_admin")).toEqual({ total: 1, unread: 1 });
 });
 
 test("removing someone who has already gone says that nobody was removed", async ({ page }) => {
@@ -534,11 +556,30 @@ test("a member who is not an admin sees the team and can change nothing", async 
   }
 });
 
-test("a member whose organisation has lost its only admin is told who can put that right", async ({ page }) => {
-  const employer = await verifiedEmployer("team-no-admin");
+test("an organisation that has lost its only admin: its member is told, and T-Placement makes them its admin", async ({
+  page,
+  browser,
+}) => {
+  const tpAdmin = await createPlatformAdmin("tp-admin-no-admin");
+  const name = uniqueName("No Admin Works");
+  const employer = await verifiedEmployer("team-no-admin", name);
   const plain = await addColleague(employer, "no-admin-member");
-  // T-Placement deletes the only admin's account. The organisation and its member stay.
+  const leaver = await addColleague(employer, "no-admin-leaver", "member", "Lee Leaving");
+  // T-Placement deletes the only admin's account. The organisation and its members stay, and
+  // T-Placement's admins are told.
   await deleteAccount(employer);
+  expect(await notificationsFor(tpAdmin.id, "organisation_without_admin")).toEqual({ total: 1, unread: 1 });
+
+  // A member can still leave: nobody is kept in an organisation. T-Placement has been told
+  // already, and is not told again.
+  const leaverPage = await signedInAs(browser, leaver);
+  await leaverPage.goto(`${TEAM}/leave`);
+  await expect(leaverPage.getByRole("heading", { name: `Leave ${name}?` })).toBeVisible();
+  await leaverPage.getByRole("button", { name: "Leave organisation" }).click();
+  await expect(leaverPage).toHaveURL("/get-started?notice=organisation-left");
+  await leaverPage.context().close();
+  expect(await rolesIn(employer.organisationId)).toEqual({ [plain.id]: "member" });
+  expect(await notificationsFor(tpAdmin.id, "organisation_without_admin")).toEqual({ total: 1, unread: 1 });
 
   await signIn(page, plain.email);
   await page.goto(TEAM);
@@ -546,13 +587,67 @@ test("a member whose organisation has lost its only admin is told who can put th
   await expect(personRow(page, employer.email)).toHaveCount(0);
   await expect(page.getByText("Only your organisation's admins can invite people, change roles and remove people")).toBeVisible();
   await expect(page.getByText(/has no admin at the moment/)).toHaveText(
-    "Test Engineering Ltd has no admin at the moment. Email contact@tplacement.co.uk and we will invite one.",
+    `${name} has no admin at the moment, and T-Placement has been told. If you should be its admin, email contact@tplacement.co.uk.`,
   );
   await expect(page.getByRole("main").getByRole("link")).toHaveText(["contact@tplacement.co.uk", "Leave this organisation"]);
   await expect(page.getByRole("main").getByRole("link", { name: "contact@tplacement.co.uk" })).toHaveAttribute(
     "href",
     "mailto:contact@tplacement.co.uk",
   );
+
+  // The admin follows the notification to the employer's page and makes the member its admin.
+  const adminPage = await signedInAs(browser, tpAdmin);
+  await adminPage.goto("/notifications");
+  const told = adminPage.getByRole("listitem").filter({ hasText: `${name} has no admin. Nobody there can invite people or change roles.` });
+  await told.getByRole("button", { name: "View employer" }).click();
+  await expect(adminPage).toHaveURL(`/admin/employers/${employer.organisationId}`);
+  const peopleCard = cardTitled(adminPage, "People");
+  await expect(peopleCard).toContainText("This organisation has no admin");
+  await peopleCard.getByRole("row").filter({ hasText: plain.email }).getByRole("button", { name: "Make admin" }).click();
+  await expect(adminPage).toHaveURL(`/admin/employers/${employer.organisationId}?notice=member-made-admin#people`);
+  await expect(statusSaying(adminPage, "That person is now an admin of this organisation")).toBeVisible();
+  await expect(peopleCard).not.toContainText("This organisation has no admin");
+  await expect(peopleCard.getByRole("button", { name: "Make admin" })).toHaveCount(0);
+  expect(await rolesIn(employer.organisationId)).toEqual({ [plain.id]: "admin" });
+  await adminPage.context().close();
+
+  // The member now runs the organisation.
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Invite someone" })).toBeVisible();
+  await expect(page.getByText(/has no admin at the moment/)).toHaveCount(0);
+});
+
+test("only T-Placement's admins make someone an organisation's admin, and only someone in it", async ({ page }) => {
+  const tpAdmin = await createPlatformAdmin("tp-admin-make-admin");
+  const employer = await verifiedEmployer("make-admin-mine");
+  const plain = await addColleague(employer, "make-admin-member");
+  const other = await verifiedEmployer("make-admin-other");
+  await deleteAccount(employer);
+
+  // A form sent for someone in another organisation changes nothing there or here.
+  await signIn(page, tpAdmin.email);
+  await page.goto(`/admin/employers/${employer.organisationId}`);
+  const row = cardTitled(page, "People").getByRole("row").filter({ hasText: plain.email });
+  await row.locator('input[type="hidden"][name="user_id"]').evaluate((input, next) => {
+    (input as HTMLInputElement).value = next;
+  }, other.id);
+  await row.getByRole("button", { name: "Make admin" }).click();
+  await expect(alertSaying(page, "That person is not in your organisation.")).toBeVisible();
+  expect(await rolesIn(employer.organisationId)).toEqual({ [plain.id]: "member" });
+  expect(await rolesIn(other.organisationId)).toEqual({ [other.id]: "admin" });
+
+  // Someone who stops being an admin while the page is open is turned away when they press.
+  await page.reload();
+  await removePlatformAdmin(tpAdmin);
+  await cardTitled(page, "People").getByRole("button", { name: "Make admin" }).click();
+  await expectNoAccess(page);
+  expect(await rolesIn(employer.organisationId)).toEqual({ [plain.id]: "member" });
+
+  // And the organisation's own member is not let in.
+  await page.context().clearCookies();
+  await signIn(page, plain.email);
+  await page.goto(`/admin/employers/${employer.organisationId}`);
+  await expectNoAccess(page);
 });
 
 test("someone who stops being an admin while a form is open is refused when they send it", async ({ page }) => {

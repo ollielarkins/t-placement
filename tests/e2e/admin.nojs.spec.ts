@@ -9,18 +9,21 @@ import {
   inWords,
   organisationRow,
   renameOrganisation,
+  rolesIn,
   statusSaying,
   todayInUk,
   uniqueName,
 } from "./support/trust";
 import { listingRow } from "./support/pipeline";
 import {
+  addColleague,
   addConcern,
   addDocument,
   concernRow,
   createPlatformAdmin,
   createVerifiedEmployer,
   daysFromToday,
+  deleteAccount,
   publishListing,
   setSafeguardingLead,
 } from "./support/world";
@@ -179,4 +182,22 @@ test("pausing an employer's listing and making it live again with no JavaScript"
   await expect(statusSaying(page, "The listing is live again.")).toBeVisible();
   await expect(row.getByText("Live", { exact: true })).toBeVisible();
   expect(await listingRow(listingId)).toMatchObject({ status: "live" });
+});
+
+test("making one of an organisation's people its admin, when it has none, with no JavaScript", async ({ page }) => {
+  const tpAdmin = await createPlatformAdmin("nojs-make-admin");
+  const employer = await createVerifiedEmployer("nojs-no-admin", uniqueName("No Admin"), tpAdmin);
+  const member = await addColleague(employer, "nojs-no-admin-member");
+  await deleteAccount(employer);
+
+  await signIn(page, tpAdmin.email);
+  await page.goto(`/admin/employers/${employer.organisationId}`);
+  const people = cardTitled(page, "People");
+  await expect(people).toContainText("This organisation has no admin");
+  await people.getByRole("row").filter({ hasText: member.email }).getByRole("button", { name: "Make admin" }).click();
+  await expect(page).toHaveURL(`/admin/employers/${employer.organisationId}?notice=member-made-admin#people`);
+  await expect(statusSaying(page, "That person is now an admin of this organisation")).toBeVisible();
+  await expect(people).not.toContainText("This organisation has no admin");
+  await expect(people.getByRole("button", { name: "Make admin" })).toHaveCount(0);
+  expect(await rolesIn(employer.organisationId)).toEqual({ [member.id]: "admin" });
 });

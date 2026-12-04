@@ -54,6 +54,17 @@ export async function adminsUpToTwo(organisationId: string): Promise<number> {
   return admins.length;
 }
 
+// How many people are in the organisation, counting the person asking: 0, 1 or 2 (meaning
+// "two or more"). Enough to tell whether anyone else is in it.
+export async function peopleUpToTwo(organisationId: string): Promise<number> {
+  const supabase = await getClient();
+  const people = rowsOf(
+    await supabase.rpc("organisation_members", { p_organisation_id: organisationId }).select("user_id").limit(2),
+    "Counting the organisation's people",
+  );
+  return people.length;
+}
+
 const INVITATION_COLUMNS = "id, email, membership_role, token, expires_at, accepted_at, created_at";
 
 // The invitations nobody has accepted yet, newest first. Ones that have run out are

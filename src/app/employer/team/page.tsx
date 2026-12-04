@@ -200,11 +200,12 @@ export default async function TeamPage({ searchParams }: PageProps<"/employer/te
           <Notice title="Only your organisation's admins can invite people, change roles and remove people">
             {admins === 0 ? (
               <p>
-                {organisation.name} has no admin at the moment. Email{" "}
+                {organisation.name} has no admin at the moment, and T-Placement has been told. If you should be its
+                admin, email{" "}
                 <a href="mailto:contact@tplacement.co.uk" className="font-semibold underline underline-offset-4">
                   contact@tplacement.co.uk
-                </a>{" "}
-                and we will invite one.
+                </a>
+                .
               </p>
             ) : null}
           </Notice>

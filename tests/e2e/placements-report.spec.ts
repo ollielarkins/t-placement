@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { signIn } from "./support/people";
+import { signedInAs } from "./support/trust";
 import {
   alertSaying,
   cardCalled,
@@ -22,6 +23,7 @@ import {
   publishListing,
   reportConcern,
   setApplicationStatus,
+  setCollegeStatus,
 } from "./support/world";
 
 // "Report a concern" about a placement: the page a worried person lands on, what it tells
@@ -136,6 +138,36 @@ test("a concern is sent to T-Placement and the student's college, and confirmed"
 
   await page.getByRole("link", { name: "Back to the placement" }).click();
   await expect(page).toHaveURL(`/employer/placements/${placementId}`);
+});
+
+test("a concern raised while the student's college is suspended reaches its staff once the college is verified again", async ({
+  page,
+  browser,
+}) => {
+  const employer = await verifiedEmployer("report-college-away");
+  const college = await createCollege("report-college-away");
+  const { placementId } = await placeStudent({ employer, college, student: await createStudent(college) });
+  const admin = await sharedAdmin();
+  await setCollegeStatus(admin, college.id, "suspended", "Its safeguarding lead has left.");
+
+  await signIn(page, employer.email);
+  await page.goto(`/employer/placements/${placementId}/report`);
+  await fillReport(page, "Health and safety", "The guard on the press was missing all week.");
+  await page.getByRole("button", { name: "Send report" }).click();
+  await expect(page.getByRole("heading", { name: "Your report has been sent", level: 1 })).toBeVisible();
+  // A suspended college reads no concerns, so it is not told of this one. T-Placement is.
+  const [report] = await reportsAbout(placementId);
+  expect((await toldOfReport(String(report?.id))).map((person) => person.userId)).toContain(admin.id);
+  expect(await notificationsFor(college.staff.id, "report_raised")).toEqual({ total: 0, unread: 0 });
+
+  // Verified again, its staff are told of it, once.
+  await setCollegeStatus(admin, college.id, "verified");
+  expect(await notificationsFor(college.staff.id, "report_raised")).toEqual({ total: 1, unread: 1 });
+  const staffPage = await signedInAs(browser, college.staff);
+  await staffPage.goto("/notifications");
+  await expect(staffPage.getByRole("main")).toContainText("Someone has raised a concern about health and safety.");
+  await expect(staffPage.getByRole("main")).not.toContainText("guard on the press");
+  await staffPage.context().close();
 });
 
 test("the same report sent twice is received once", async ({ page }) => {

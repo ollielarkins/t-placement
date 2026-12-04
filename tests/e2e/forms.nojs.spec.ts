@@ -83,6 +83,13 @@ test("editing account details with no JavaScript", async ({ page }) => {
   await expect(page).toHaveURL("/get-started");
 
   await page.goto("/account");
+  // Characters that show as nothing are not a name.
+  await page.getByLabel("Full name").fill("\u2800\u2800\u2800");
+  await page.getByRole("button", { name: "Save name" }).click();
+  await expect(page.getByText("Enter your full name")).toBeVisible();
+  await page.goto("/account");
+  await expect(page.getByLabel("Full name")).toHaveValue("Before Change");
+
   await page.getByLabel("Full name").fill("After Change");
   await page.getByRole("button", { name: "Save name" }).click();
   await expect(page.getByRole("status")).toContainText("Your details have been saved.");

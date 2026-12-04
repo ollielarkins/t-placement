@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { FlashNotice } from "@/components/flash";
 import { ActionButton } from "@/components/pipeline/action-button";
 import { DocumentTable } from "@/components/trust/documents";
-import { Card, CardTitle, Details, PageHeader, StatusBadge, Table, Td, TextLink } from "@/components/ui/display";
+import { Card, CardTitle, Details, Notice, PageHeader, StatusBadge, Table, Td, TextLink } from "@/components/ui/display";
 import { checkDocumentHref, queueHref } from "@/lib/admin/links";
 import { ADMIN_NOTICES } from "@/lib/admin/notices";
 import { stillNeeded, whatIsProvided } from "@/lib/admin/provided";
@@ -21,7 +21,7 @@ import {
   PROVIDED_STATUS,
   VERIFICATION_STATUS_BADGE,
 } from "@/lib/labels";
-import { makeListingLiveAction, pauseListingAction } from "./actions";
+import { makeAdminAction, makeListingLiveAction, pauseListingAction } from "./actions";
 import { Decision } from "./decision";
 
 export const metadata: Metadata = { title: "Check an employer" };
@@ -41,6 +41,9 @@ export default async function AdminEmployerPage({ params, searchParams }: PagePr
     listEmployerListings(organisation.id),
   ]);
 
+  // An organisation whose only admin's account was deleted has people and no admin. T-Placement
+  // makes one of them its admin from here.
+  const withoutAdmin = members.length > 0 && !members.some((member) => member.role === "admin");
   const today = todayInLondon();
   const employer = organisation.employer;
   const provided = whatIsProvided(employer, documents, today);
@@ -134,25 +137,48 @@ export default async function AdminEmployerPage({ params, searchParams }: PagePr
           </div>
         </Card>
 
-        <Card>
-          <CardTitle>People</CardTitle>
-          <div className="mt-4">
-            {members.length === 0 ? (
-              <p className="text-sm">Nobody belongs to this organisation.</p>
-            ) : (
-              <Table caption="People in this organisation" head={["Name", "Email address", "Role", "Joined"]}>
-                {members.map((member) => (
-                  <tr key={member.user_id}>
-                    <Td>{member.full_name || <span className="text-muted">No name given</span>}</Td>
-                    <Td className="min-w-52 wrap-anywhere">{member.email}</Td>
-                    <Td>{MEMBERSHIP_ROLES[member.role]}</Td>
-                    <Td>{formatDate(londonDate(member.joined_at))}</Td>
-                  </tr>
-                ))}
-              </Table>
-            )}
-          </div>
-        </Card>
+        <div id="people" className="scroll-mt-6">
+          <Card>
+            <CardTitle>People</CardTitle>
+            {withoutAdmin ? (
+              <div className="mt-4">
+                <Notice tone="warning" title="This organisation has no admin">
+                  Nobody in it can invite people or change roles. Make one of its people an admin.
+                </Notice>
+              </div>
+            ) : null}
+            <div className="mt-4">
+              {members.length === 0 ? (
+                <p className="text-sm">Nobody belongs to this organisation.</p>
+              ) : (
+                <Table
+                  caption="People in this organisation"
+                  head={["Name", "Email address", "Role", "Joined", ...(withoutAdmin ? ["Action"] : [])]}
+                >
+                  {members.map((member) => (
+                    <tr key={member.user_id}>
+                      <Td>{member.full_name || <span className="text-muted">No name given</span>}</Td>
+                      <Td className="min-w-52 wrap-anywhere">{member.email}</Td>
+                      <Td>{MEMBERSHIP_ROLES[member.role]}</Td>
+                      <Td>{formatDate(londonDate(member.joined_at))}</Td>
+                      {withoutAdmin ? (
+                        <Td>
+                          <ActionButton
+                            action={makeAdminAction}
+                            fields={{ organisation_id: organisation.id, user_id: member.user_id }}
+                            variant="secondary"
+                          >
+                            Make admin<span className="sr-only"> ({member.full_name || member.email})</span>
+                          </ActionButton>
+                        </Td>
+                      ) : null}
+                    </tr>
+                  ))}
+                </Table>
+              )}
+            </div>
+          </Card>
+        </div>
 
         <Card>
           <CardTitle>Documents</CardTitle>

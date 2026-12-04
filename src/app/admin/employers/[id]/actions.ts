@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { canDecide, DECISION_STATUS, STATUS_CHANGED, statusFrom, type Decision } from "@/lib/admin/decisions";
 import { insuranceCheckSchema, reasonSchema, verifyConfirmSchema } from "@/lib/admin/forms";
-import { employerHref, employerListingsHref } from "@/lib/admin/links";
+import { employerHref, employerListingsHref, employerPeopleHref } from "@/lib/admin/links";
 import { seenVersionsFrom, verifyEmployer } from "@/lib/admin/verify";
 import { requireAdmin } from "@/lib/auth/session";
 import { isUuid } from "@/lib/documents/files";
@@ -14,7 +14,8 @@ import { formError, parseForm, type FormState } from "@/lib/forms";
 import { createClient, type ServerClient } from "@/lib/supabase/server";
 
 // What T-Placement's admins do to an employer: check its documents, then verify, reject or
-// suspend it, and pause one of its listings or make it live again.
+// suspend it, pause one of its listings or make it live again, and make one of its people an
+// admin when it has none.
 //
 // Every action checks for itself that the person is an admin (anyone else gets the "you do
 // not have access" page), and the database's own functions check again. Nothing here trusts
@@ -178,4 +179,23 @@ async function changeListing(status: "paused" | "live", formData: FormData): Pro
   if (error) return formError(userMessage(error));
 
   changedGoTo(employerListingsHref(organisationId, notice));
+}
+
+// T-Placement makes one of an organisation's people its admin. Offered when the organisation
+// has no admin (its only admin's account was deleted), so that someone can run it again.
+export async function makeAdminAction(_state: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  const organisationId = formData.get("organisation_id");
+  const userId = formData.get("user_id");
+  if (!isUuid(organisationId) || !isUuid(userId)) return formError(OUT_OF_DATE);
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_membership_role", {
+    p_organisation_id: organisationId,
+    p_user_id: userId,
+    p_role: "admin",
+  });
+  if (error) return formError(userMessage(error));
+
+  changedGoTo(employerPeopleHref(organisationId, "member-made-admin"));
 }

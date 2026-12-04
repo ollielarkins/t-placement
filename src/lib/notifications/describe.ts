@@ -38,7 +38,8 @@ export type Known = {
   // An application is known by the title of the listing it is for.
   applications: ReadonlyMap<string, { listingTitle: string | null }>;
   placements: ReadonlyMap<string, { roleTitle: string }>;
-  organisations: ReadonlyMap<string, { name: string }>;
+  // The type, where it was looked up: only an employer has a page on T-Placement's side.
+  organisations: ReadonlyMap<string, { name: string; type?: Enums["organisation_type"] }>;
 };
 
 export const NOTHING_KNOWN: Known = {
@@ -264,6 +265,14 @@ export function describe(kind: string, payload: unknown, viewer: Viewer, known: 
     // To T-Placement's own staff.
     case "employer_signed_up":
       return toEmployerForAdmin(organisation ? `${organisation.name} has signed up as an employer.` : "A new employer has signed up.");
+    case "organisation_without_admin": {
+      // Its only admin left with nobody else in it, or their account was deleted. Only an
+      // employer has a page to put it right on: a college or the DfE has none yet.
+      const text = organisation
+        ? `${organisation.name} has no admin. Nobody there can invite people or change roles.`
+        : "An organisation has no admin. Nobody there can invite people or change roles.";
+      return organisation?.type === "employer" ? toEmployerForAdmin(text) : says(text);
+    }
     case "organisation_resubmitted":
       return toEmployerForAdmin(
         organisation ? `${organisation.name} has asked to be checked again.` : "An employer has asked to be checked again.",

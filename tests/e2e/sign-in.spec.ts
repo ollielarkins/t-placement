@@ -121,6 +121,13 @@ test("changing your name and password from the account page", async ({ page }) =
   await signIn(page, account.email);
   await page.goto("/account");
 
+  // Characters that show as nothing are not a name.
+  await page.getByLabel("Full name").fill("\u2800\u2800\u2800");
+  await page.getByRole("button", { name: "Save name" }).click();
+  await expect(page.getByText("Enter your full name")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Full name")).toHaveValue("Old Name");
+
   await page.getByLabel("Full name").fill("New Name");
   await page.getByRole("button", { name: "Save name" }).click();
   await expect(page.getByRole("status")).toContainText("Your details have been saved.");

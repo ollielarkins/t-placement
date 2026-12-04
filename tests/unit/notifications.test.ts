@@ -21,7 +21,7 @@ const KNOWN: Known = {
   applications: new Map([[APPLICATION, { listingTitle: "Junior CAD technician" }]]),
   placements: new Map([[PLACEMENT, { roleTitle: "Workshop assistant" }]]),
   organisations: new Map([
-    [ORG, { name: "Test Engineering Ltd" }],
+    [ORG, { name: "Test Engineering Ltd", type: "employer" }],
     [OTHER_ORG, { name: "Other Works Ltd" }],
   ]),
 };
@@ -379,6 +379,14 @@ const CASES: Case[] = [
     link: EMPLOYER_FOR_ADMIN,
   },
   {
+    kind: "organisation_without_admin",
+    payload: { organisation_id: ORG },
+    viewer: ADMIN,
+    named: "Test Engineering Ltd has no admin. Nobody there can invite people or change roles.",
+    plain: "An organisation has no admin. Nobody there can invite people or change roles.",
+    link: EMPLOYER_FOR_ADMIN,
+  },
+  {
     kind: "organisation_resubmitted",
     payload: { organisation_id: ORG },
     viewer: ADMIN,
@@ -491,8 +499,17 @@ group("where a notification leads", () => {
     }
   });
 
+  it("leads to an organisation without an admin only when it is an employer, which has a page", () => {
+    const college = "5d0c3f7e-2b1a-4c9d-8e7f-6a5b4c3d2e1f";
+    const known: Known = { ...KNOWN, organisations: new Map([[college, { name: "Bedford Test College", type: "college" }]]) };
+    expect(describe("organisation_without_admin", { organisation_id: college }, ADMIN, known)).toEqual({
+      text: "Bedford Test College has no admin. Nobody there can invite people or change roles.",
+      ...NO_LINK,
+    });
+  });
+
   it("is one of T-Placement's own pages only for its staff", () => {
-    for (const kind of ["employer_signed_up", "organisation_resubmitted"]) {
+    for (const kind of ["employer_signed_up", "organisation_resubmitted", "organisation_without_admin"]) {
       expect(describe(kind, { organisation_id: ORG }, ADMIN, KNOWN)).toMatchObject(EMPLOYER_FOR_ADMIN);
       for (const other of [EMPLOYER, STUDENT, COLLEGE, DFE, NEWCOMER]) {
         expect(describe(kind, { organisation_id: ORG }, other, KNOWN)).toMatchObject(NO_LINK);

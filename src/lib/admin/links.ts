@@ -24,6 +24,11 @@ export function employerListingsHref(organisationId: string, notice: string): Ro
   return `/admin/employers/${organisationId}?notice=${notice}#listings` as Route;
 }
 
+// The people on one employer's page, after one of them has been made an admin.
+export function employerPeopleHref(organisationId: string, notice: string): Route {
+  return `/admin/employers/${organisationId}?notice=${notice}#people` as Route;
+}
+
 export function checkDocumentHref(organisationId: string, documentId: string): Route {
   return `/admin/employers/${organisationId}/documents/${documentId}/check` as Route;
 }

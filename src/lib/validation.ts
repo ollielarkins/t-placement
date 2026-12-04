@@ -2,15 +2,42 @@ import { z } from "zod";
 
 // Checks shared by more than one form. Messages say what to do, in plain words.
 
-// Characters a page shows as nothing. The database counts a text made only of these, with
-// spaces, tabs and line breaks, as blank (private.is_blank), and refuses it where an answer
-// is needed. The forms count it the same way, so the problem is shown beside the box, in
-// the form's own words. A zero-width space, for one, gets past a plain "is it empty?".
-const INVISIBLE =
-  /[\s\u00a0\u00ad\u034f\u061c\u115f\u1160\u1680\u17b4\u17b5\u180b-\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\u3164\ufeff\uffa0]/g;
+// What a person can read, measured as the database measures it (private.readable_length in
+// supabase/migrations/20261204102600_blank_means_nothing_to_read.sql), so that a form shows
+// the problem beside the box, in its own words, before the database refuses.
+//
+// Invisible characters are not counted anywhere: what Unicode marks Default_Ignorable_Code_Point
+// (zero-width characters, joiners, direction marks, variation selectors, tags, fillers), control
+// characters other than white space, noncharacters, and the blanks that show as nothing
+// (U+2800 Braille pattern blank, for one). The same list as the database's, character for
+// character.
+const INVISIBLE = new RegExp(
+  "[\\u0001-\\u0008\\u000e-\\u001f\\u007f-\\u0084\\u0086-\\u009f\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f" +
+    "\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f\\u2800\\u3164\\ufdd0-\\ufdef\\ufe00-\\ufe0f\\ufeff\\uffa0\\ufff0-\\ufffb\\ufffe\\uffff" +
+    "\\u{13430}-\\u{1343f}\\u{16fe4}\\u{1bca0}-\\u{1bca3}\\u{1d159}\\u{1d173}-\\u{1d17a}" +
+    "\\u{1fffe}-\\u{1ffff}\\u{2fffe}-\\u{2ffff}\\u{3fffe}-\\u{3ffff}\\u{4fffe}-\\u{4ffff}\\u{5fffe}-\\u{5ffff}" +
+    "\\u{6fffe}-\\u{6ffff}\\u{7fffe}-\\u{7ffff}\\u{8fffe}-\\u{8ffff}\\u{9fffe}-\\u{9ffff}\\u{afffe}-\\u{affff}" +
+    "\\u{bfffe}-\\u{bffff}\\u{cfffe}-\\u{cffff}\\u{dfffe}-\\u{dffff}\\u{e0000}-\\u{e0fff}\\u{efffe}-\\u{effff}" +
+    "\\u{ffffe}-\\u{fffff}\\u{10fffe}-\\u{10ffff}]+",
+  "gu",
+);
 
+// White space (Unicode's White_Space characters): nothing to read on its own, and not counted
+// at either end. Between words it is a space, and counts.
+const SPACE = "[\\u0009-\\u000d\\u0020\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]";
+const SPACE_AT_THE_ENDS = new RegExp(`^${SPACE}+|${SPACE}+$`, "gu");
+
+// How many characters of a text a person can read, with the spaces between words. Counted in
+// characters as the database counts them: an emoji is one, not the two of .length.
+export function readableLength(value: string | null | undefined): number {
+  if (!value) return 0;
+  return Array.from(value.replace(INVISIBLE, "").replace(SPACE_AT_THE_ENDS, "")).length;
+}
+
+// Missing, or nothing a person can read: the database refuses such an answer where one is
+// needed (private.is_blank). A zero-width space, for one, gets past a plain "is it empty?".
 export function isBlank(value: string | null | undefined): boolean {
-  return !value || value.replace(INVISIBLE, "") === "";
+  return readableLength(value) === 0;
 }
 
 // A box that needs an answer a person can read.

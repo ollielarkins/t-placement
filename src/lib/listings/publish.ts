@@ -1,7 +1,6 @@
 import { formatDate } from "@/lib/format";
 import type { Database } from "@/lib/supabase/database.types";
-import { isBlank } from "@/lib/validation";
-import { characters } from "./form";
+import { isBlank, readableLength } from "@/lib/validation";
 
 // What a listing needs before it can go live.
 //
@@ -32,11 +31,10 @@ export function databaseToday(now: Date = new Date()): string {
   return now.toISOString().slice(0, 10);
 }
 
-// The description's length as the database measures it: without the spaces and line breaks
-// at either end, and none at all when nothing in it can be read.
+// The description's length as the database measures it: the characters a person can read,
+// with the spaces between words, and none at all when nothing in it can be read.
 export function descriptionLength(description: string): number {
-  if (isBlank(description)) return 0;
-  return characters(description.replace(/^[ \t\n\r]+|[ \t\n\r]+$/g, ""));
+  return readableLength(description);
 }
 
 const NOT_VERIFIED: Record<Exclude<Enums["verification_status"], "verified">, string> = {

@@ -11,6 +11,7 @@ export const ADMIN_NOTICES: Record<string, string> = {
   "listing-paused":
     "The listing is paused. Only T-Placement can make it live again. Everyone in the organisation has been sent a notification.",
   "listing-live": "The listing is live again. Everyone in the organisation has been sent a notification.",
+  "member-made-admin": "That person is now an admin of this organisation, and can invite people and change roles.",
   "concern-investigating": "The concern is marked as being looked into by you.",
   "concern-closed": "The concern has been closed.",
   "concern-open": "The concern is open again.",

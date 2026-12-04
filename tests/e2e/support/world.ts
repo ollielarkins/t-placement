@@ -223,6 +223,16 @@ export async function setOrganisationStatus(
   );
 }
 
+// T-Placement suspends a college (with its reason), or verifies it again. Colleges are set up
+// by hand, and no page does this yet.
+export async function setCollegeStatus(admin: Account, collegeId: string, status: "verified" | "suspended", note?: string) {
+  const client = await actingAs(admin);
+  await done(
+    `Could not mark the college ${status}`,
+    client.rpc("admin_set_organisation_status", { p_organisation_id: collegeId, p_status: status, p_note: note }),
+  );
+}
+
 // Takes an employer through everything T-Placement asks for and has an admin verify it:
 // a safeguarding lead, insurance that has been checked and a checked risk assessment.
 export async function verifyEmployer(employer: Employer, admin: Account) {
